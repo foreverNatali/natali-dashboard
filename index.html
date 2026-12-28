@@ -948,7 +948,7 @@
 
       <div class="hdr-actions">
         <button class="btn-ghost" id="themeBtn" onclick="toggleTheme()" title="Сменить тему">🌙</button>
-        <button class="btn-primary" onclick="renderAll(); showToast('Данные обновлены');">🔄 Обновить всё</button>
+        <button class="btn-primary" id="refreshAllBtn">🔄 Обновить всё</button>
       </div>
     </div>
   </header>
@@ -999,6 +999,7 @@
             <div id="cashNowTotal" style="font-size:32px; font-weight:800; letter-spacing:-0.03em; color:var(--emerald); text-shadow:0 0 18px rgba(16,185,129,0.32);">+0 ₽</div>
             <div id="cashNowUsdTotal" style="font-size:13px; font-weight:700; color:var(--cyan); margin-top:4px;">0 $</div>
           </div>
+          <div id="cashSourceNote" class="muted" style="font-size:11px;"></div>
           <div id="cashNowRows" class="stack" style="gap:7px;"></div>
           <button class="btn-ghost" onclick="switchTab('finance')" style="margin-top:12px; width:100%; text-align:center; font-size:11.5px; color:var(--violet); border-color:rgba(168,85,247,0.35);">Долги и план →</button>
         </div>
@@ -1709,17 +1710,17 @@
       if (!state.dailyLogs || typeof state.dailyLogs !== 'object') state.dailyLogs = {};
       if (!state.dailyLogs[k]) {
         state.dailyLogs[k] = {
-          sleepTicks: 24,
-          sleepDuration: '7ч 25м',
-          sleepDeepRem: '2ч 50м',
-          sleepHrv: '48 / 58',
+          sleepTicks: 0,
+          sleepDuration: '—',
+          sleepDeepRem: '—',
+          sleepHrv: '—',
           protein: 0,
           calories: 0,
-          water: 5,
+          water: 0,
           steps: 0,
-          energy: 80,
+          energy: 0,
           energyCols: [4, 5, 5, 4, 6, 5, 4, 5, 6, 4],
-          habits: DEFAULT_HABITS.map(function (h) { return { id: h.id, text: h.text, done: h.done }; }),
+          habits: DEFAULT_HABITS.map(function (h) { return { id: h.id, text: h.text, done: false }; }),
           insight: ''
         };
       }
@@ -1735,10 +1736,10 @@
     function save() {
       try {
         state.loans = LOANS.map(function (l) { return Object.assign({}, l); });
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         if (!window._suppressSyncSave) {
           _saveListeners.forEach(function (fn) { try { fn(state); } catch (e) {} });
         }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       }
       catch (err) { showToast('Не удалось сохранить данные'); }
     }
@@ -2176,6 +2177,8 @@
       try {
         const cn = state.cashNow || { cards: 0, usdCash: 0, usdCard: 0 };
         const cards = Number(cn.cards) || 0;
+        const balanceNote = document.getElementById('cashSourceNote');
+        if (balanceNote) balanceNote.textContent = cn.manualAt ? 'Введено вручную: ' + new Date(cn.manualAt).toLocaleString('ru-RU') : 'Сохранённое значение • актуальный остаток на картах в таблице не указан';
         const usdCash = Number(cn.usdCash) || 0;
         const usdCard = Number(cn.usdCard) || 0;
         const usdTotal = usdCash + usdCard;
@@ -2194,7 +2197,8 @@
           usdEl.textContent = '💵 ' + fmtDec(usdTotal) + ' $';
         }
         if (badge) {
-          if (cards > 0 || usdTotal > 0) { badge.textContent = 'В плюсе'; badge.className = 'badge b-ok'; }
+          if (!cn.manualAt) { badge.textContent = 'Не подтверждено'; badge.className = 'badge b-wait'; }
+          else if (cards > 0 || usdTotal > 0) { badge.textContent = 'В плюсе'; badge.className = 'badge b-ok'; }
           else { badge.textContent = 'На нуле'; badge.className = 'badge b-vio'; }
         }
         if (rowsEl) {
@@ -2214,6 +2218,7 @@
     function updCashNow(key, val) {
       if (!state.cashNow) state.cashNow = { cards: 0, usdCash: 0, usdCard: 0 };
       state.cashNow[key] = parseNumInput(val);
+      state.cashNow.manualAt = Date.now();
       save(); renderFinRings();
     }
 
@@ -2275,39 +2280,41 @@
           wPctEl.style.color = wGoalReached ? '#10b981' : '#ef4444';
         }
 
-        const prot = Math.max(0, Math.min(250, Number(log.protein) || 0));
+        const prot = Math.max(0, Number(log.protein) || 0);
+        const hasProtein = !!log.proteinImported || !!log.proteinEntered || prot > 0;
         const pOk = prot >= 105;
         const pRem = 105 - prot;
         const pSvg = document.getElementById('homeProtRingSvg');
         if (pSvg) {
           const pC1 = pOk ? '#10b981' : '#ef4444';
           const pC2 = pOk ? '#34d399' : '#f43f5e';
-          const bigP = pRem > 0 ? '−' + pRem + ' г' : pRem === 0 ? '✓' : '+' + Math.abs(pRem) + ' г';
-          const subP = pRem > 0 ? 'до 105 г' : pRem === 0 ? 'норма!' : 'сверх';
+          const bigP = !hasProtein ? '—' : pRem > 0 ? '−' + pRem + ' г' : pRem === 0 ? '✓' : '+' + Math.abs(pRem) + ' г';
+          const subP = !hasProtein ? 'Нет данных' : pRem > 0 ? 'до 105 г' : pRem === 0 ? 'норма!' : 'сверх';
           pSvg.style.filter = pOk ? 'drop-shadow(0 0 8px rgba(16,185,129,0.40))' : 'drop-shadow(0 0 8px rgba(239,68,68,0.38))';
           pSvg.innerHTML = buildRingSvg('hpGrad', pC1, pC2, prot / 105, bigP, subP, pC1);
         }
         const pSub = document.getElementById('homeProtSub');
         if (pSub) {
-          pSub.textContent = prot + ' / 105 г';
+          pSub.textContent = hasProtein ? prot + ' / 105 г' + (log.proteinPartial ? ' • неполные данные' : '') : 'Нет данных';
           pSub.style.color = pOk ? '#10b981' : '#ef4444';
         }
 
-        const kcal = Math.max(0, Math.min(4000, Number(log.calories) || 0));
+        const kcal = Math.max(0, Number(log.calories) || 0);
+        const hasCalories = !!log.caloriesImported || !!log.caloriesEntered || kcal > 0;
         const kOver = kcal > 1650;
         const kRem = 1650 - kcal;
         const kSvg = document.getElementById('homeKcalRingSvg');
         if (kSvg) {
           const kC1 = kOver ? '#ef4444' : '#10b981';
           const kC2 = kOver ? '#f43f5e' : '#38bdf8';
-          const bigK = kRem > 0 ? '−' + fmt(kRem) : kRem === 0 ? '✓' : '+' + fmt(Math.abs(kRem));
-          const subK = kRem > 0 ? 'до 1 650' : kRem === 0 ? 'норма!' : 'перебор';
+          const bigK = !hasCalories ? '—' : kRem > 0 ? '−' + fmt(kRem) : kRem === 0 ? '✓' : '+' + fmt(Math.abs(kRem));
+          const subK = !hasCalories ? 'Нет данных' : kRem > 0 ? 'до 1 650' : kRem === 0 ? 'норма!' : 'перебор';
           kSvg.style.filter = kOver ? 'drop-shadow(0 0 8px rgba(239,68,68,0.42))' : 'none';
           kSvg.innerHTML = buildRingSvg('hkGrad', kC1, kC2, kcal / 1650, bigK, subK, kC1);
         }
         const kSub = document.getElementById('homeKcalSub');
         if (kSub) {
-          kSub.textContent = fmt(kcal) + ' / 1 650';
+          kSub.textContent = hasCalories ? fmt(kcal) + ' / 1 650' + (log.caloriesPartial ? ' • неполные данные' : '') : 'Нет данных';
           kSub.style.color = kOver ? '#ef4444' : '#10b981';
         }
 
@@ -2419,6 +2426,8 @@
     function addKcal(d) {
       const log = getDayLog(activeDateKey);
       log.calories = Math.max(0, Math.min(4000, (Number(log.calories) || 0) + d));
+      log.caloriesEntered = true;
+      log.caloriesPartial = false;
       save(); renderHealthAndDay();
     }
     function toggleTask(id) {
@@ -2452,7 +2461,7 @@
       if (!isFinite(v) || v < 40 || v > 150) { showToast('Введи корректный вес'); return; }
       const dStr = parseDateKey(activeDateKey).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
       if (!state.weights.length && !state.weightStart) state.weightStart = v;
-      state.weights.push({ d: dStr, v: v });
+      state.weights.push({ d: activeDateKey, v: v });
       closeModal('weightModal');
       save(); renderWeight(); renderHealthAndDay();
       showToast('Вес обновлён');
@@ -2681,7 +2690,7 @@
             const gCls = grpClassMap[it.grp] || 'grp';
             const grpRow = it.grp !== lastGrp ? '<tr class="' + gCls + '"><td colspan="4">' + it.grp + '</td></tr>' : '';
             lastGrp = it.grp;
-            return grpRow + '<tr><td style="padding-left:14px;">' + it.name + '</td>' +
+            return grpRow + '<tr><td style="padding-left:14px;">' + esc(it.name) + '</td>' +
                    '<td><input class="num-inp" type="text" inputmode="decimal" value="' + fmtDec(it.plan) + '" onchange="updLedger(\'' + it.id + '\',\'plan\',this.value)" onfocus="this.select()" /></td>' +
                    '<td><input class="num-inp" type="text" inputmode="decimal" value="' + fmtDec(it.fact) + '" onchange="updLedger(\'' + it.id + '\',\'fact\',this.value)" onfocus="this.select()" /></td>' +
                    '<td style="font-weight:700; white-space:nowrap; color:' + (diff >= 0 ? 'var(--emerald)' : 'var(--rose)') + ';">' + (diff >= 0 ? '+' : '') + fmt(diff) + ' ₽</td></tr>';
@@ -2726,14 +2735,14 @@
             const share = expF > 0 ? Math.round((val / expF) * 100) : 0;
             const w = Math.max(val > 0 ? 4 : 0, Math.round((val / maxExp) * 100));
             const col = colors[i % colors.length];
-            const prevIt = prevList ? prevList.find(function (x) { return x.id === it.id; }) : null;
+            const prevIt = prevList ? prevList.find(function (x) { return x.grp === it.grp && x.name === it.name; }) : null;
             const prevDiff = prevIt ? val - (Number(prevIt.fact) || 0) : 0;
             const diffBadge = (prevIt && prevDiff !== 0 && (val > 0 || prevIt.fact > 0))
               ? ' <span style="font-size:10px; color:' + (prevDiff > 0 ? 'var(--rose)' : 'var(--emerald)') + ';">(' + (prevDiff > 0 ? '+' : '') + fmt(prevDiff) + ')</span>'
               : '';
             return '<div class="exp-bar-row">' +
                    '<div class="between" style="font-size:11px;">' +
-                   '<span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + it.name + '</span>' +
+                   '<span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + esc(it.name) + '</span>' +
                    '<span style="white-space:nowrap; font-weight:700;">' + fmt(val) + ' ₽ <span class="muted">(' + share + '%)</span>' + diffBadge + '</span></div>' +
                    '<div class="exp-bar-track"><div class="exp-bar-fill" style="width:' + w + '%; background:' + col + ';"></div></div></div>';
           }).join('');
@@ -2743,7 +2752,7 @@
     function updLedger(id, field, val) {
       const list = getMonthLedger(state.ledgerMonthIdx);
       const it = list.find(function (x) { return x.id === id; });
-      if (it) { it[field] = parseNumInput(val); save(); renderLedger(); }
+      if (it) { it[field] = parseNumInput(val); if (field === 'fact') it.factSource = 'manual'; save(); renderLedger(); }
     }
 
     /* ==========================================================================
@@ -2989,20 +2998,21 @@
     function renderProtein() {
       try {
         const log = getDayLog(activeDateKey);
-        const val = Math.max(0, Math.min(250, Number(log.protein) || 0));
+        const val = Math.max(0, Number(log.protein) || 0);
+        const hasProtein = !!log.proteinImported || !!log.proteinEntered || val > 0;
         const pct = Math.min(100, Math.round((val / 105) * 100));
         const badge = document.getElementById('proteinBadge');
         const bar = document.getElementById('proteinBar');
         const inp = document.getElementById('proteinInp');
         const kProt = document.getElementById('bodyKpiProt');
         if (badge) {
-          badge.textContent = val + ' / 105 г (' + pct + '%)';
+          badge.textContent = hasProtein ? val + ' / 105 г (' + pct + '%)' + (log.proteinPartial ? ' • неполные данные' : '') : 'Нет данных';
           badge.className = 'badge ' + (val >= 105 ? 'b-ok' : val >= 60 ? 'b-wait' : 'b-vio');
         }
         if (bar) bar.style.width = pct + '%';
-        if (inp) inp.value = val;
+        if (inp) inp.value = hasProtein ? val : '';
         if (kProt) {
-          kProt.textContent = val + ' / 105';
+          kProt.textContent = hasProtein ? val + ' / 105' : '—';
           kProt.style.color = val >= 105 ? 'var(--emerald)' : 'var(--violet)';
         }
       } catch (err) { console.error('renderProtein:', err); }
@@ -3010,11 +3020,15 @@
     function addProtein(delta) {
       const log = getDayLog(activeDateKey);
       log.protein = Math.max(0, Math.min(250, (Number(log.protein) || 0) + delta));
+      log.proteinEntered = true;
+      log.proteinPartial = false;
       save(); renderProtein(); renderHealthAndDay();
     }
     function setProtein(v) {
       const log = getDayLog(activeDateKey);
       log.protein = Math.max(0, Math.min(250, Number(v) || 0));
+      log.proteinEntered = true;
+      log.proteinPartial = false;
       save(); renderProtein(); renderHealthAndDay();
     }
 
@@ -3238,6 +3252,7 @@
       getLedgerMonths: function () { return LEDGER_MONTHS; },
       getActiveDateKey: function () { return activeDateKey; },
       getDayLog: getDayLog,
+      newDayLog: function () { return { sleepTicks:0, sleepDuration:'—', sleepDeepRem:'—', sleepHrv:'—', protein:0, calories:0, water:0, steps:0, energy:0, energyCols:Array(10).fill(0), habits:DEFAULT_HABITS.map(h=>({...h,done:false})), insight:'' }; },
       renderAll: renderAll,
       showToast: showToast,
       onSave: function (fn) { if (typeof fn === 'function') _saveListeners.push(fn); },

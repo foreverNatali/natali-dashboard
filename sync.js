@@ -87,6 +87,7 @@ function setAuthGateState({ locked, message, showSignInButton }) {
    ============================================================================ */
 let lastSectionHashes = {};
 const syncedPhotoIds = new Set();
+let photosLoadedFromServer=false;
 
 function stableHash(val) {
   try {
@@ -94,6 +95,13 @@ function stableHash(val) {
   } catch (e) {
     return '';
   }
+}
+
+function splitDayLog(log) {
+  const day = {...(log || {})}, nutrition = {}, oura = {};
+  ['protein','calories','nutritionSource','proteinEntered','caloriesEntered','proteinImported','caloriesImported','proteinPartial','caloriesPartial'].forEach(k => { if (k in day) nutrition[k] = day[k]; delete day[k]; });
+  ['steps','sleepTicks','sleepDuration','sleepDeepRem','sleepHrv'].forEach(k => { if (k in day) oura[k] = day[k]; delete day[k]; });
+  return {day,nutrition,oura};
 }
 
 function computeSectionHashes(st) {
@@ -107,11 +115,15 @@ function computeSectionHashes(st) {
     ledgerMonthIdx: stableHash(st.ledgerMonthIdx),
     goals: stableHash(st.goals),
     weights: stableHash([st.weights, st.weightStart]),
+    photoEdits: stableHash([st.progPhotos, st.dreamPhotos]),
     settings: stableHash([st.spreadsheetId || '', st.ouraProxyUrl || ''])
   };
   const logs = st.dailyLogs || {};
   Object.keys(logs).forEach((dk) => {
-    h['day_' + dk] = stableHash(logs[dk]);
+    const {day, nutrition, oura} = splitDayLog(logs[dk]);
+    h['day_' + dk] = stableHash(day);
+    h['nutrition_' + dk] = stableHash(nutrition);
+    h['oura_' + dk] = stableHash(oura);
   });
   const lbm = st.ledgerByMonth || {};
   Object.keys(lbm).forEach((mk) => {
@@ -194,11 +206,8 @@ function mergeStatesByTimestamp(localSt, remoteSt) {
     mergedTs.weights = Math.max(Number(lTs.weights) || 0, Number(rTs.weights) || 0);
   }
 
-  const useLocalSettings = (Number(lTs.settings) || 0) > (Number(rTs.settings) || 0);
-  const sid = String(useLocalSettings ? (localSt.spreadsheetId || remoteSt.spreadsheetId || '') : (remoteSt.spreadsheetId || localSt.spreadsheetId || '')).trim();
-  const ouraUrl = String(useLocalSettings ? (localSt.ouraProxyUrl || remoteSt.ouraProxyUrl || '') : (remoteSt.ouraProxyUrl || localSt.ouraProxyUrl || '')).trim();
-  if (sid) out.spreadsheetId = sid;
-  if (ouraUrl) out.ouraProxyUrl = ouraUrl;
+  out.spreadsheetId = pick('settings', localSt.spreadsheetId, remoteSt.spreadsheetId, '');
+  out.ouraProxyUrl = pick('settings', localSt.ouraProxyUrl, remoteSt.ouraProxyUrl, '');
   if (Math.max(Number(lTs.settings) || 0, Number(rTs.settings) || 0) > 0) {
     mergedTs.settings = Math.max(Number(lTs.settings) || 0, Number(rTs.settings) || 0);
   }
@@ -231,16 +240,20 @@ function mergeStatesByTimestamp(localSt, remoteSt) {
   const rLogs = remoteSt.dailyLogs || {};
   const allDays = new Set([...Object.keys(rLogs), ...Object.keys(lLogs)]);
   allDays.forEach((dk) => {
-    const tk = 'day_' + dk;
-    const lt = Number(lTs[tk]) || 0;
-    const rt = Number(rTs[tk]) || 0;
-    if (lLogs[dk] !== undefined && (rLogs[dk] === undefined || lt > rt)) {
-      mergedLogs[dk] = lLogs[dk];
-      if (lt > 0) mergedTs[tk] = lt;
-    } else if (rLogs[dk] !== undefined) {
-      mergedLogs[dk] = rLogs[dk];
-      if (rt > 0) mergedTs[tk] = rt;
+    const local = splitDayLog(lLogs[dk]), remote = splitDayLog(rLogs[dk]);
+    let log = {};
+    for (const [part,prefix] of [['day','day_'],['nutrition','nutrition_'],['oura','oura_']]) {
+      const tk = prefix + dk;
+      // Old clients had only a per-day clock; use it for migration.
+      const lt = Number(lTs[tk] ?? lTs['day_'+dk]) || 0;
+      const rt = Number(rTs[tk] ?? rTs['day_'+dk]) || 0;
+      const l = local[part], r = remote[part];
+      const hasL=Object.keys(l).length>0, hasR=Object.keys(r).length>0;
+      const useLocal=hasL && (!hasR || lt>rt);
+      Object.assign(log,useLocal?l:r);
+      if (Math.max(lt,rt)>0) mergedTs[tk]=Math.max(lt,rt);
     }
+    mergedLogs[dk]=log;
   });
   out.dailyLogs = mergedLogs;
   out._ts = mergedTs;
@@ -572,92 +585,240 @@ function extractSpreadsheetId(raw) {
   return m ? m[1] : s;
 }
 
-async function syncGoogleSheets({ silent = true, requestTokenIfMissing = false } = {}) {
-  if (!firebaseCtx.ownerVerified) return false;
-  const cfg = getBaseConfig();
-  const gs = cfg.googleSheets || {};
-  const spreadsheetId = extractSpreadsheetId(gs.spreadsheetId);
-  if (!spreadsheetId) {
-    if (!silent) bridge.showToast('Укажи ссылку на свою закрытую Google Таблицу в окне ☁️');
+// Private settings stay in the existing protected spreadsheetId field (two IDs, separated by |).
+// This is backward compatible with existing one-ID documents and requires no rule change.
+function parseSheetSources(raw) {
+  const [finance = '', nutrition = ''] = String(raw || '').split('|');
+  return { finance: extractSpreadsheetId(finance), nutrition: extractSpreadsheetId(nutrition) };
+}
+function sheetNumber(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (v == null || String(v).trim() === '') return null;
+  const s = String(v).trim().replace(/(?:руб\.?|р\.|₽|%|\$|\s|\u00a0)/gi, '').replace(',', '.');
+  return /^[-+]?\d+(?:\.\d+)?$/.test(s) && Number.isFinite(Number(s)) ? Number(s) : null;
+}
+function sheetDate(v) {
+  let key = '';
+  if (typeof v === 'number' && Number.isFinite(v) && v >= 30000 && v < 80000) {
+    key = new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000).toISOString().slice(0, 10);
+  } else {
+    const s = String(v || '').trim();
+    const m = s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{2}|\d{4})$/);
+    if (m) key = (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) key = s;
+  }
+  if (!key) return null;
+  const d = new Date(key + 'T12:00:00Z');
+  return Number.isFinite(+d) && d.toISOString().slice(0, 10) === key ? key : null;
+}
+const normalizeLabel = v => String(v ?? '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g,' ');
+function findHeaders(rows, required) {
+  for (let i = 0; i < Math.min(rows.length, 12); i++) {
+    const names = rows[i].map(normalizeLabel);
+    const cols = Object.fromEntries(Object.entries(required).map(([k, aliases]) => [k, names.findIndex(n => aliases.includes(n))]));
+    if (Object.values(cols).every(n => n >= 0)) return { i, cols };
+  }
+  return null;
+}
+function safeLabel(v) { return String(v ?? '').trim().replace(/[<>&"'\x00-\x1f]/g, '').slice(0, 120); }
+
+function parseTransactions(rows, income) {
+  const header = findHeaders(rows, { date:['дата'], source:['источник'], amount:['сумма'], ...(!income ? { category:['подкатегория'] } : {}) });
+  if (!header) throw new Error('Не найдены столбцы ' + (income ? 'доходов' : 'расходов'));
+  const { i, cols } = header;
+  const months = {};
+  for (const row of rows.slice(i + 1)) {
+    const date = sheetDate(row[cols.date]), amount = sheetNumber(row[cols.amount]);
+    const src = safeLabel(row[cols.source]);
+    if (!date || amount === null || !src || /^(итого|всего)/i.test(src)) continue;
+    const month = date.slice(0, 7);
+    const group = income ? 'Доходы' : normalizeLabel(src) === 'обязательные' ? 'Обязательные' : normalizeLabel(src) === 'базовые' ? 'Базовые' : 'Управляемые';
+    const category = income ? (/зарплат|преми/i.test(src) ? 'Зарплата и премия' : 'Дополнительный доход') : (safeLabel(row[cols.category]) || src);
+    const label = !income && !['обязательные','базовые','управляемые'].includes(normalizeLabel(src)) && category !== src ? src + ': ' + category : category;
+    const key = group + '|' + normalizeLabel(label);
+    const map = months[month] ||= new Map();
+    const existing = map.get(key) || { grp: group, name: label, fact: 0, inc: income };
+    existing.fact += amount;
+    map.set(key, existing);
+  }
+  return months;
+}
+function makeLedgerPatch(incomeRows, expenseRows, state, months) {
+  const income = parseTransactions(incomeRows, true), expense = parseTransactions(expenseRows, false);
+  const old = state.ledgerByMonth || {};
+  const next = { ...old };
+  let count = 0;
+  for (const {key: month} of months) {
+    // Don't infer zero for missing or incomplete months; only reconcile covered months.
+    if (!income[month] || !expense[month]) continue;
+    const rows = new Map([...income[month], ...expense[month]]);
+    const prev = old[month] || [];
+    const updated = prev.map(it => {
+      const k = it.grp + '|' + normalizeLabel(it.name);
+      const source = rows.get(k);
+      rows.delete(k);
+      // Preserve budget plans and manual categories; sourced facts replace the previous month's snapshot.
+      const nextFact = source ? Math.round(source.fact * 100) / 100 : 0;
+      return { ...it, ...(it.factSource === 'sheets' ? {} : {factBeforeSheet: Number(it.fact) || 0}), fact: nextFact, factSource:'sheets' };
+    });
+    let index = 0;
+    const ids = new Set(updated.map(x => x.id));
+    for (const item of rows.values()) {
+      let id;
+      do { id = 'sheet' + (++index); } while (ids.has(id));
+      ids.add(id);
+      updated.push({ id, ...item, plan: 0, fact: Math.round(item.fact * 100) / 100, factSource:'sheets' });
+    }
+    const groupOrder = ['Доходы','Обязательные','Базовые','Управляемые'];
+    updated.sort((a,b) => groupOrder.indexOf(a.grp) - groupOrder.indexOf(b.grp));
+    if (updated.length > 150) throw new Error('Слишком много категорий в бюджете');
+    next[month] = updated;
+    count++;
+  }
+  const active = months[state.ledgerMonthIdx]?.key;
+  return { count, patch: count ? { ledgerByMonth: next, ...(active && next[active] ? { ledger: next[active] } : {}) } : {} };
+}
+function makeBankPatch(rows, currentLoans, state) {
+  const header = findHeaders(rows, { name:['банк'], rate:['%','ставка'], balance:['остаток'], payment:['ежемесячной платеж','ежемесячный платеж'] });
+  if (!header) throw new Error('Не найдены столбцы банков');
+  // start is the baseline of the existing repayment schedule; changing it after payments would double-count them.
+  if (Number(state.paidThroughIdx) >= 0) return { count: 0, patch: {}, note: 'Кредиты: график уже начат, базу расчёта не меняю' };
+  const {i, cols} = header;
+  const bankRows = rows.slice(i+1).filter(r => safeLabel(r[cols.name]) && !/^(итого|всего)/i.test(r[cols.name]));
+  if (bankRows.length !== currentLoans.length) return { count: 0, patch: {}, note:'Кредиты: число строк не совпадает с графиком' };
+  const available = bankRows.slice();
+  const next = currentLoans.map((loan, idx) => {
+    let pos = available.findIndex(r => normalizeLabel(r[cols.name]) === normalizeLabel(loan.name));
+    if (pos < 0 && /^(кредит \d+|рассрочка)$/i.test(loan.name)) pos = 0;
+    if (pos < 0) throw new Error('Кредиты: не удалось однозначно сопоставить строки');
+    const r = available.splice(pos, 1)[0];
+    const start = sheetNumber(r[cols.balance]), basePay = sheetNumber(r[cols.payment]), rawRate = sheetNumber(r[cols.rate]);
+    if ([start,basePay,rawRate].some(v => v === null || v < 0)) throw new Error('Кредиты: неполные данные');
+    const rate = typeof r[cols.rate] === 'number' ? rawRate : String(r[cols.rate]).includes('%') ? rawRate/100 : rawRate;
+    return { ...loan, name:safeLabel(r[cols.name]), start, basePay, apr:rate, rate:String(Math.round(rate*10000)/100).replace('.',',')+'%' };
+  });
+  return { count: next.length, patch: {loans: next} };
+}
+function makeNutritionPatch(rows, state, makeDay) {
+  const header = findHeaders(rows, {date:['дата'], product:['продукт'], protein:['белки','белок'], calories:['ккал','калории']});
+  if (!header) throw new Error('Не найдены столбцы питания');
+  const sums = {};
+  for (const r of rows.slice(header.i+1)) {
+    const c=header.cols, date=sheetDate(r[c.date]), product=normalizeLabel(r[c.product]);
+    const p=sheetNumber(r[c.protein]), k=sheetNumber(r[c.calories]);
+    if (!date || !product || /^(итого|всего|сумма|за день)/.test(product)) continue;
+    const day=sums[date] ||= {protein:0,calories:0,pCount:0,kCount:0,pMissing:false,kMissing:false};
+    if (p!==null && p>=0) { day.protein+=p; day.pCount++; } else day.pMissing=true;
+    if (k!==null && k>=0) { day.calories+=k; day.kCount++; } else day.kMissing=true;
+  }
+  const days = {...(state.dailyLogs || {})};
+  for (const [date, totals] of Object.entries(sums)) {
+    if (!totals.pCount && !totals.kCount) { delete sums[date]; continue; }
+    const log={...(days[date] || {}),nutritionSource:'sheets'};
+    if (totals.pCount) Object.assign(log,{protein:Math.round(totals.protein*10)/10,proteinImported:true,proteinPartial:totals.pMissing,proteinEntered:false});
+    if (totals.kCount) Object.assign(log,{calories:Math.round(totals.calories),caloriesImported:true,caloriesPartial:totals.kMissing,caloriesEntered:false});
+    days[date]=log;
+  }
+  const count=Object.keys(sums).length;
+  return {count, patch: count ? {dailyLogs:days} : {}};
+}
+function makeWeightPatch(rows, state) {
+  const header = findHeaders(rows, {date:['дата'], weight:['вес','вес кг']});
+  if (!header) throw new Error('Не найдены столбцы веса');
+  const byDate = new Map();
+  for (const r of rows.slice(header.i+1)) {
+    const date=sheetDate(r[header.cols.date]), v=sheetNumber(r[header.cols.weight]);
+    if (date && v!==null && v>0 && v<500) byDate.set(date,{d:date,v,source:'sheets'});
+  }
+  if (!byDate.size) return {count:0,patch:{}};
+  const old=state.weights || [];
+  const unknown=[];
+  for (const entry of old) {
+    const d=sheetDate(entry.d);
+    if (d) {
+      if (!byDate.has(d)) byDate.set(d,entry);
+      else if (Number(entry.v)!==Number(byDate.get(d).v) && entry.source!=='sheets') unknown.push(entry);
+    }
+    else {
+      // Preserve old short-date/manual entries, unless identical to a sourced day.
+      const duplicate=[...byDate.values()].some(e => {
+        const label=new Date(e.d+'T12:00:00Z').toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'}).replace('.','');
+        return normalizeLabel(label)===normalizeLabel(entry.d) && Number(e.v)===Number(entry.v);
+      });
+      if (!duplicate) unknown.push(entry);
+    }
+  }
+  const sorted=[...byDate.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,entry])=>entry);
+  return {count:byDate.size,patch:{weights:[...unknown,...sorted],weightStart:Number(state.weightStart)||sorted[0].v}};
+}
+async function readSheetTabs(id, token, wanted) {
+  if (!/^[\w-]{15,100}$/.test(id)) throw new Error('Неверная ссылка на Google Таблицу');
+  const base='https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(id);
+  const headers={Authorization:'Bearer '+token};
+  const meta=await fetch(base+'?fields=sheets.properties(title,gridProperties(rowCount,columnCount))',{headers});
+  if (!meta.ok) throw Object.assign(new Error('Google Sheets: '+meta.status),{status:meta.status});
+  const sheets=(await meta.json()).sheets || [];
+  const selected=wanted.map(([title,col])=>{
+    const found=sheets.find(s=>normalizeLabel(s.properties.title)===normalizeLabel(title));
+    if (!found) throw new Error('Не найден лист «'+title+'»');
+    const n=found.properties.gridProperties?.rowCount || 0;
+    if (!n || n>10000) throw new Error('Размер листа требует настройки диапазона');
+    return [title,"'"+found.properties.title.replace(/'/g,"''")+"'!A1:"+col+n];
+  });
+  const params=new URLSearchParams({valueRenderOption:'UNFORMATTED_VALUE',dateTimeRenderOption:'SERIAL_NUMBER'});
+  selected.forEach(([,range])=>params.append('ranges',range));
+  const result=await fetch(base+'/values:batchGet?'+params,{headers});
+  if (!result.ok) throw Object.assign(new Error('Google Sheets: '+result.status),{status:result.status});
+  const ranges=(await result.json()).valueRanges || [];
+  if (ranges.length!==selected.length) throw new Error('Получены не все листы');
+  return Object.fromEntries(selected.map(([title],i)=>[title,ranges[i].values || []]));
+}
+let sheetsInFlight = false;
+async function syncGoogleSheets({silent=true,requestTokenIfMissing=false,nutritionOnly=false}={}) {
+  if (!firebaseCtx.ownerVerified || sheetsInFlight) return false;
+  const uid=firebaseCtx.user?.uid;
+  const sources=parseSheetSources(getBaseConfig().googleSheets.spreadsheetId);
+  if (!sources.finance && !sources.nutrition) {
+    if (!silent) bridge.showToast('Укажи ссылки на таблицы в меню ☁️');
     return false;
   }
-
+  sheetsInFlight=true;
+  const notes=[];
+  let token=getSavedGoogleToken();
+  let applied=0;
   try {
-    let token = getSavedGoogleToken();
-    if (!token && requestTokenIfMissing) {
-      token = await startGoogleSignIn({ forceSheetsConsent: true });
-    }
-    if (!token) {
-      if (!silent) bridge.showToast('Нажми «🔄 Из таблицы» ещё раз для подтверждения чтения Google Sheets');
-      return false;
-    }
-
-    const metaRes = await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties.title`,
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
-
-    if (metaRes.status === 401 || metaRes.status === 403) {
-      inMemorySheetsToken = null;
-      sessionStorage.removeItem(GSHEET_TOKEN_KEY);
-      if (!silent) {
-        const errJson = await metaRes.json().catch(() => ({}));
-        const msg = (errJson && errJson.error && errJson.error.message) || '';
-        if (msg.includes('Sheets API has not been used') || msg.includes('disabled')) {
-          bridge.showToast('Включи Google Sheets API в проекте natali-dashboard-2027 (см. SETUP.md)');
-        } else {
-          bridge.showToast('Доступ к таблице истёк — нажми «🔄 Из таблицы» для обновления токена');
+    if (!token && requestTokenIfMissing) token=await startGoogleSignIn({forceSheetsConsent:true});
+    if (!token) { syncStatus.sheetsMessage='Нужно разрешение Google Sheets — нажми «Из таблиц»'; return false; }
+    for (const [kind,id] of Object.entries(sources)) {
+      if (nutritionOnly && kind !== 'nutrition') continue;
+      if (!id) { notes.push(kind==='finance'?'Финансы не подключены':'Питание и вес не подключены'); continue; }
+      try {
+        const tabs=await readSheetTabs(id,token,kind==='finance'?[['доходы','E'],['расходы','E'],['банки','F']]:[['питание','H'],['тело','G']]);
+        if (!firebaseCtx.ownerVerified || firebaseCtx.user?.uid!==uid) return false;
+        const state=bridge.getState();
+        const parsers=kind==='finance'?[()=>makeLedgerPatch(tabs['доходы'],tabs['расходы'],state,bridge.getLedgerMonths()),()=>makeBankPatch(tabs['банки'],bridge.getLoans(),state)]:[()=>makeNutritionPatch(tabs['питание'],state,()=>bridge.newDayLog()),()=>makeWeightPatch(tabs['тело'],state)];
+        const results=parsers.map(parse=>{try{return parse();}catch(e){return {count:0,patch:{},note:e.message};}});
+        const patch={};
+        for (const res of results) {
+          if (res.count) { Object.assign(patch,res.patch); applied+=res.count; }
+          if (res.note) notes.push(res.note);
         }
+        if (Object.keys(patch).length) bridge.applyExternalState(patch,{persistLocal:true,triggerCloud:true});
+        notes.push((kind==='finance'?'Финансы':'Питание и вес')+': '+(results.some(r=>r.count)?'данные получены':'нет подходящих записей'));
+      } catch(e) {
+        if (e.status===401 || e.status===403) { inMemorySheetsToken=null; sessionStorage.removeItem(GSHEET_TOKEN_KEY); }
+        notes.push((kind==='finance'?'Финансы':'Питание и вес')+': '+e.message);
       }
-      return false;
     }
-    if (!metaRes.ok) return false;
-
-    const meta = await metaRes.json();
-    const titles = (meta.sheets || []).map(s => s.properties && s.properties.title).filter(Boolean);
-    const findTab = (preferred, keywords) => {
-      const exact = titles.find(t => t.toLowerCase().trim() === String(preferred || '').toLowerCase().trim());
-      if (exact) return exact;
-      return titles.find(t => keywords.some(kw => t.toLowerCase().includes(kw))) || null;
-    };
-
-    const debtsTab = findTab(gs.sheets.debts, ['долг', 'кредит']);
-    const ledgerTab = findTab(gs.sheets.ledger, ['доход', 'расход', 'бюджет']);
-    const gameTab = findTab(gs.sheets.game, ['игра', '+10', '10%']);
-    const ranges = [debtsTab, ledgerTab, gameTab].filter(Boolean);
-    if (!ranges.length) {
-      if (!silent) bridge.showToast('В таблице не найдены листы Долги / Доходы и расходы / Игра +10%');
-      return false;
+    if (applied) syncStatus.lastSheetsAt=new Date();
+    syncStatus.sheetsMessage=notes.join(' • ');
+    return applied>0;
+  } finally {
+    sheetsInFlight=false;
+    if (firebaseCtx.ownerVerified && firebaseCtx.user?.uid===uid) {
+      updateSyncModalUI();
+      if (!silent) bridge.showToast(syncStatus.sheetsMessage || 'Нет данных');
     }
-
-    const q = ranges.map(r => `ranges=${encodeURIComponent(`'${r.replace(/'/g, "''")}'!A1:Z200`)}`).join('&');
-    const valRes = await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values:batchGet?valueRenderOption=FORMATTED_VALUE&${q}`,
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
-    if (!valRes.ok) return false;
-
-    const valJson = await valRes.json();
-    const valueRanges = valJson.valueRanges || [];
-    let updatedAny = false;
-
-    ranges.forEach((tabName, idx) => {
-      const rows = (valueRanges[idx] && valueRanges[idx].values) || [];
-      if (tabName === debtsTab) updatedAny = applyDebtsRows(rows) || updatedAny;
-      else if (tabName === ledgerTab) updatedAny = applyLedgerRows(rows) || updatedAny;
-      else if (tabName === gameTab) updatedAny = applyGameRows(rows) || updatedAny;
-    });
-
-    syncStatus.lastSheetsAt = new Date();
-    updateSyncModalUI();
-    if (!silent) {
-      bridge.showToast(updatedAny ? 'Закрытая Google Таблица синхронизирована ✓' : 'Таблица прочитана (изменений нет)');
-    }
-    return updatedAny;
-  } catch (err) {
-    console.warn('[sync] Google Sheets ошибка сети:', err);
-    if (!silent) bridge.showToast('Нет связи с Google Таблицей');
-    return false;
   }
 }
 
@@ -677,14 +838,15 @@ async function syncOura({ dateKey, silent = true } = {}) {
 
   try {
     const u = new URL(proxyUrl);
-    if (u.protocol !== 'https:' && u.hostname !== 'localhost' && u.hostname !== '127.0.0.1') {
+    if (u.protocol !== 'https:' || !(u.hostname === 'script.google.com' || u.hostname.endsWith('.workers.dev'))) {
       if (!silent) bridge.showToast('Прокси Oura должен работать только по HTTPS');
       return false;
     }
 
+    const uid = firebaseCtx.user.uid;
     const idToken = await firebaseCtx.user.getIdToken();
     let res;
-    if (u.hostname.includes('script.google.com') || u.hostname.includes('googleusercontent.com')) {
+    if (u.hostname === 'script.google.com') {
       res = await fetch(u.toString(), {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -705,6 +867,8 @@ async function syncOura({ dateKey, silent = true } = {}) {
       return false;
     }
     const data = await res.json();
+    if (!firebaseCtx.ownerVerified || firebaseCtx.user?.uid !== uid) return false;
+    if (data?.ok && data.date !== targetDate) throw new Error('Дата Oura не совпадает');
     if (!data || !data.ok) {
       if (!silent) bridge.showToast((data && data.error) || 'Нет данных Oura');
       return false;
@@ -775,6 +939,7 @@ const syncStatus = {
   userEmail: '',
   lastCloudAt: null,
   lastSheetsAt: null,
+  sheetsMessage: '',
   lastOuraAt: null
 };
 
@@ -812,17 +977,17 @@ function buildDocFromMergedState(merged) {
     updatedAt: Date.now(),
     clientId: CLIENT_ID
   };
-  if (merged.spreadsheetId && String(merged.spreadsheetId).length <= 128) {
+  if (typeof merged.spreadsheetId === 'string' && merged.spreadsheetId.length <= 128) {
     payload.spreadsheetId = String(merged.spreadsheetId);
   }
-  if (merged.ouraProxyUrl && /^https:\/\//.test(String(merged.ouraProxyUrl))) {
+  if (typeof merged.ouraProxyUrl === 'string' && (merged.ouraProxyUrl === '' || /^https:\/\//.test(merged.ouraProxyUrl))) {
     payload.ouraProxyUrl = String(merged.ouraProxyUrl);
   }
   return payload;
 }
 
 async function syncPhotosToCloud() {
-  if (!firebaseCtx.ownerVerified || !firebaseCtx.user || !firebaseCtx.db || !bridge) return;
+  if (!firebaseCtx.ownerVerified || !firebaseCtx.user || !firebaseCtx.db || !bridge || !photosLoadedFromServer) return;
   const { fsMod } = firebaseCtx.sdk;
   const uid = firebaseCtx.user.uid;
   const st = bridge.getState();
@@ -898,10 +1063,14 @@ async function executeTransactionalCloudPush() {
     const { fsMod } = firebaseCtx.sdk;
     const userDocRef = fsMod.doc(firebaseCtx.db, 'users', firebaseCtx.user.uid);
     let mergedForLocal = null;
+    let committedSnapshot = null;
+    const uid = firebaseCtx.user.uid;
 
     await fsMod.runTransaction(firebaseCtx.db, async (tx) => {
       const remoteSnap = await tx.get(userDocRef);
-      const localSt = bridge.getState();
+      if (!firebaseCtx.ownerVerified || firebaseCtx.user?.uid !== uid) throw new Error('Session changed');
+      const localSt = structuredClone(bridge.getState());
+      committedSnapshot = stableHash(localSt);
       const remoteSt = remoteSnap.exists() ? (remoteSnap.data() || {}) : {};
       const merged = mergeStatesByTimestamp(localSt, remoteSt);
       const docPayload = buildDocFromMergedState(merged);
@@ -911,15 +1080,18 @@ async function executeTransactionalCloudPush() {
       }
     });
 
-    if (mergedForLocal) {
+    if (!firebaseCtx.ownerVerified || firebaseCtx.user?.uid !== uid) return;
+    if (mergedForLocal && stableHash(bridge.getState()) === committedSnapshot) {
       bridge.applyExternalState(mergedForLocal, { persistLocal: true, triggerCloud: false });
       snapshotCurrentHashes();
     }
     await syncPhotosToCloud();
     syncStatus.lastCloudAt = new Date();
     updateSyncModalUI();
+    return true;
   } catch (err) {
     console.warn('[sync] Транзакция Firestore отложена (изменения сохранены локально):', err);
+    return false;
   } finally {
     firebaseCtx.pushInFlight = false;
     if (firebaseCtx.pushQueued) {
@@ -960,7 +1132,7 @@ async function verifyOwnerAndStartSync(user) {
   });
 
   try {
-    const initialSnap = await fsMod.getDoc(userDocRef);
+    const initialSnap = await fsMod.getDocFromServer(userDocRef);
 
     // Если запрос не выбросил permission-denied, серверные правила Firebase подтвердили, что это владелец!
     firebaseCtx.ownerVerified = true;
@@ -990,6 +1162,7 @@ async function verifyOwnerAndStartSync(user) {
     updateSyncModalUI();
 
     attachRealtimeListeners(user);
+    if (getSavedGoogleToken()) syncGoogleSheets({silent:true,nutritionOnly:true});
     syncOura({ silent: true });
   } catch (err) {
     // Посторонний Google-аккаунт (или неопубликованные правила): сервер Firebase вернул permission-denied
@@ -1014,7 +1187,7 @@ function attachRealtimeListeners(user) {
   firebaseCtx.unsubDoc = fsMod.onSnapshot(
     userDocRef,
     (snap) => {
-      if (!snap.exists()) return;
+      if (!firebaseCtx.ownerVerified || firebaseCtx.user?.uid !== user.uid || snap.metadata.fromCache || snap.metadata.hasPendingWrites || !snap.exists()) return;
       const remote = snap.data();
       if (!remote) return;
       if (remote.clientId === CLIENT_ID && syncStatus.lastCloudAt) return;
@@ -1034,6 +1207,8 @@ function attachRealtimeListeners(user) {
   firebaseCtx.unsubPhotos = fsMod.onSnapshot(
     photosColRef,
     (qSnap) => {
+      if (!firebaseCtx.ownerVerified || firebaseCtx.user?.uid !== user.uid || qSnap.metadata.fromCache || qSnap.metadata.hasPendingWrites) return;
+      photosLoadedFromServer=true;
       const st = bridge.getState();
       const remoteProg = [];
       const remoteDreams = {};
@@ -1085,10 +1260,12 @@ function wipePrivateLocalCacheAndLock() {
   syncStatus.userEmail = '';
   syncStatus.lastCloudAt = null;
   syncStatus.lastSheetsAt = null;
+  syncStatus.sheetsMessage = '';
   syncStatus.lastOuraAt = null;
   inMemorySheetsToken = null;
   lastSectionHashes = {};
   syncedPhotoIds.clear();
+  photosLoadedFromServer=false;
 
   const syncModal = document.getElementById('syncModal');
   if (syncModal) syncModal.classList.remove('open');
@@ -1116,6 +1293,13 @@ function wipePrivateLocalCacheAndLock() {
 }
 
 async function signOutAndWipe() {
+  // Don't discard a local edit just because the user clicked sign out.
+  clearTimeout(firebaseCtx.saveTimer);
+  for (let attempts=0; firebaseCtx.pushInFlight && attempts<50; attempts++) await new Promise(r=>setTimeout(r,100));
+  if (firebaseCtx.ownerVerified && (firebaseCtx.pushInFlight || !(await executeTransactionalCloudPush()))) {
+    bridge.showToast('Не удалось сохранить данные в облако. Скачай резервную копию и повтори выход.');
+    return;
+  }
   wipePrivateLocalCacheAndLock();
   if (firebaseCtx.auth && firebaseCtx.sdk) {
     await firebaseCtx.sdk.authMod.signOut(firebaseCtx.auth).catch(() => {});
@@ -1137,7 +1321,9 @@ async function startGoogleSignIn({ forceSheetsConsent = false } = {}) {
       message: 'Открываем окно входа Google…',
       showSignInButton: false
     });
-    const result = await authMod.signInWithPopup(firebaseCtx.auth, provider);
+    const result = forceSheetsConsent && firebaseCtx.ownerVerified && firebaseCtx.auth.currentUser
+      ? await authMod.reauthenticateWithPopup(firebaseCtx.auth.currentUser, provider)
+      : await authMod.signInWithPopup(firebaseCtx.auth, provider);
     const cred = authMod.GoogleAuthProvider.credentialFromResult(result);
     const token = cred && cred.accessToken ? cred.accessToken : null;
     if (token) saveGoogleToken(token);
@@ -1146,7 +1332,9 @@ async function startGoogleSignIn({ forceSheetsConsent = false } = {}) {
     const code = (err && err.code) || '';
     // На iPhone / iPad при блокировке всплывающего окна автоматически переключаемся на Redirect
     if (code === 'auth/popup-blocked') {
-      await authMod.signInWithRedirect(firebaseCtx.auth, provider);
+      if (forceSheetsConsent && firebaseCtx.ownerVerified && firebaseCtx.auth.currentUser) {
+        await authMod.reauthenticateWithRedirect(firebaseCtx.auth.currentUser, provider);
+      } else await authMod.signInWithRedirect(firebaseCtx.auth, provider);
       return null;
     }
     console.warn('[sync] Вход Google не завершён:', err);
@@ -1297,7 +1485,9 @@ function escAttr(s) {
 function updateSyncModalUI() {
   const box = document.getElementById('syncModalDynamic');
   if (!box || !firebaseCtx.ownerVerified) return;
+  if (box.contains(document.activeElement) && ['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
   const cfg = getBaseConfig();
+  const sources = parseSheetSources(cfg.googleSheets.spreadsheetId);
 
   box.innerHTML = `
     <div class="sub-box stack" style="gap:8px;">
@@ -1319,14 +1509,15 @@ function updateSyncModalUI() {
     <div class="sub-box stack" style="gap:8px;">
       <div class="between wrap">
         <div>
-          <strong style="font-size:13px;">2. Закрытая Google Таблица «Финансы и долги»</strong>
+          <strong style="font-size:13px;">2. Закрытые Google Таблицы</strong>
           <div class="muted" style="font-size:11px;">
-            Хранится приватно в твоём Firestore • Обновлено: ${fmtTime(syncStatus.lastSheetsAt)}
+            Хранятся приватно в Firestore • Получено: ${fmtTime(syncStatus.lastSheetsAt)}<br>${escAttr(syncStatus.sheetsMessage || "Остаток на картах вносится вручную: в таблице нет однозначного поля.")}
           </div>
         </div>
-        <button class="btn-ghost" id="syncSheetsNowBtn" type="button">🔄 Из таблицы</button>
+        <button class="btn-ghost" id="syncSheetsNowBtn" type="button">🔄 Из таблиц</button>
       </div>
-      <input id="sheetIdInp" class="input" type="text" placeholder="Ссылка или ID закрытой Google Таблицы" value="${escAttr(cfg.googleSheets.spreadsheetId)}" />
+      <input id="sheetIdInp" class="input" type="text" placeholder="Ссылка на таблицу финансов" value="${escAttr(sources.finance)}" />
+      <input id="nutritionSheetInp" class="input" type="text" placeholder="Ссылка на таблицу Питание и тело" value="${escAttr(sources.nutrition)}" />
     </div>
 
     <div class="sub-box stack" style="gap:8px;">
@@ -1364,12 +1555,12 @@ function updateSyncModalUI() {
   if (signOutBtn) signOutBtn.onclick = () => signOutAndWipe();
 
   const sheetsBtn = document.getElementById('syncSheetsNowBtn');
-  if (sheetsBtn) sheetsBtn.onclick = () => { savePrivateCloudSettings(); syncGoogleSheets({ silent: false, requestTokenIfMissing: true }); };
+  if (sheetsBtn) sheetsBtn.onclick = () => { if (savePrivateCloudSettings() !== false) syncGoogleSheets({ silent: false, requestTokenIfMissing: true }); };
 
   const ouraBtn = document.getElementById('syncOuraNowBtn');
   if (ouraBtn) ouraBtn.onclick = () => { savePrivateCloudSettings(); syncOura({ silent: false }); };
 
-  ['sheetIdInp', 'ouraUrlInp'].forEach((id) => {
+  ['sheetIdInp', 'nutritionSheetInp', 'ouraUrlInp'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.onchange = savePrivateCloudSettings;
   });
@@ -1385,11 +1576,15 @@ function savePrivateCloudSettings() {
   if (!bridge || !firebaseCtx.ownerVerified) return;
   const st = bridge.getState();
   const sheetEl = document.getElementById('sheetIdInp');
+  const nutritionEl = document.getElementById('nutritionSheetInp');
   const ouraEl = document.getElementById('ouraUrlInp');
   let changed = false;
 
   if (sheetEl) {
-    const nextSid = extractSpreadsheetId(sheetEl.value);
+    const fin = extractSpreadsheetId(sheetEl.value);
+    const nut = extractSpreadsheetId(nutritionEl?.value || '');
+    if ([fin,nut].some(x => x && !/^[\w-]{15,100}$/.test(x)) || (fin+'|'+nut).length>128) { bridge.showToast('Проверь ссылки на Google Таблицы'); return false; }
+    const nextSid = nut ? fin+'|'+nut : fin;
     if ((st.spreadsheetId || '') !== nextSid) {
       st.spreadsheetId = nextSid;
       changed = true;
@@ -1405,7 +1600,9 @@ function savePrivateCloudSettings() {
   if (changed) {
     stampModifiedSections();
     bridge.applyExternalState({}, { persistLocal: true, triggerCloud: true });
+    scheduleCloudPush();
   }
+  return true;
 }
 
 function mountSyncUI() {
@@ -1424,11 +1621,12 @@ function mountSyncUI() {
     };
     hdrActions.insertBefore(btn, hdrActions.firstChild);
 
-    const refreshBtn = hdrActions.querySelector('.btn-primary');
+    const refreshBtn = document.getElementById('refreshAllBtn');
     if (refreshBtn) {
       refreshBtn.addEventListener('click', () => {
         if (!firebaseCtx.ownerVerified) return;
-        executeTransactionalCloudPush();
+        bridge.renderAll();
+        syncGoogleSheets({silent:false,requestTokenIfMissing:true});
         syncOura({ silent: true });
       });
     }

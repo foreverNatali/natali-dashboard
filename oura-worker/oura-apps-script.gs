@@ -1,27 +1,13 @@
-/**
- * Защищённый Google Apps Script для Oura Ring API v2 (Fail-Closed, 0 ₽)
- * Авторизация: проверяет короткоживущий токен входа Firebase Auth (idToken),
- * поэтому НИКАКИЕ постоянные пароли или ключи в браузере (localStorage) не хранятся!
- *
- * Настройка в script.google.com → ⚙️ Настройки проекта → Свойства скрипта:
- *   - OURA_TOKEN       = твой Personal Access Token из cloud.ouraring.com
- *   - FIREBASE_API_KEY = AIzaSyBBZsbrfDIrrQp9dmjFXV93_qNvjaCUobQ (Web API Key проекта natali-dashboard-2027)
- *   - OWNER_EMAIL      = твой Google-email владельца
- *   - OWNER_UID        = (по желанию) твой Firebase UID владельца
+/** Private Oura OAuth2 proxy. See OURA-SETUP.md. Requires verified Firebase owner email + UID.
+ * OAuth client secret and rotating tokens remain in private Script Properties.
+ * Public GET is only the one-time, state-checked OAuth callback; POST checks Firebase owner.
  */
-
 function doPost(e) {
   var props = PropertiesService.getScriptProperties();
-  var ouraToken = (props.getProperty('OURA_TOKEN') || '').trim();
   var fbApiKey = (props.getProperty('FIREBASE_API_KEY') || '').trim();
   var ownerEmail = (props.getProperty('OWNER_EMAIL') || '').trim().toLowerCase();
   var ownerUid = (props.getProperty('OWNER_UID') || '').trim();
-
-  // FAIL-CLOSED: без настроенных серверных свойств скрипт полностью закрыт
-  if (!ouraToken || !fbApiKey || !ownerEmail) {
-    return jsonOut({ ok: false, error: 'Сервер закрыт: задайте OURA_TOKEN, FIREBASE_API_KEY и OWNER_EMAIL в Свойствах скрипта' });
-  }
-
+  if (!fbApiKey || !ownerEmail || !ownerUid) return jsonOut({ok:false,error:'Прокси не настроен'});
   var body = {};
   try {
     body = JSON.parse((e && e.postData && e.postData.contents) ? e.postData.contents : '{}');
@@ -34,6 +20,9 @@ function doPost(e) {
     return jsonOut({ ok: false, error: 'Доступ запрещён: требуется активный вход владельца через Firebase Google Auth' });
   }
 
+  var ouraToken;
+  try { ouraToken = getOuraAccessToken_(); } catch(e) { return jsonOut({ok:false,error:'Нужно подключить Oura OAuth в настройках скрипта'}); }
+
   var date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '')
     ? body.date
     : Utilities.formatDate(new Date(), 'GMT+3', 'yyyy-MM-dd');
@@ -44,7 +33,7 @@ function doPost(e) {
 
   var opts = {
     method: 'get',
-    headers: { Authorization: 'Bearer ' + ouraToken },
+    headers: { Authorization: 'Bearer ' + ouraToken, 'User-Agent':'NataliDashboard/1.1' },
     muteHttpExceptions: true
   };
 
@@ -53,15 +42,16 @@ function doPost(e) {
     var slRes = UrlFetchApp.fetch('https://api.ouraring.com/v2/usercollection/sleep?start_date=' + prevDate + '&end_date=' + nextDate, opts);
     var acRes = UrlFetchApp.fetch('https://api.ouraring.com/v2/usercollection/daily_activity?start_date=' + date + '&end_date=' + date, opts);
 
+    if ([dsRes,slRes,acRes].some(function(res){return res.getResponseCode() !== 200;})) return jsonOut({ok:false,error:'Oura API не вернул все данные'});
     var dsData = dsRes.getResponseCode() === 200 ? (JSON.parse(dsRes.getContentText()).data || []) : [];
     var slData = slRes.getResponseCode() === 200 ? (JSON.parse(slRes.getContentText()).data || []) : [];
     var acData = acRes.getResponseCode() === 200 ? (JSON.parse(acRes.getContentText()).data || []) : [];
 
-    var dsItem = dsData.filter(function(x) { return x.day === date; })[0] || dsData[0] || null;
+    var dsItem = dsData.filter(function(x) { return x.day === date; })[0] || null;
     var daySessions = slData.filter(function(x) { return x.day === date; });
     var mainSession = daySessions.filter(function(x) { return x.type === 'long_sleep'; })[0] ||
       daySessions.sort(function(a, b) { return (b.total_sleep_duration || 0) - (a.total_sleep_duration || 0); })[0] || null;
-    var actItem = acData.filter(function(x) { return x.day === date; })[0] || acData[0] || null;
+    var actItem = acData.filter(function(x) { return x.day === date; })[0] || null;
 
     var score = (dsItem && typeof dsItem.score === 'number') ? dsItem.score : null;
     var duration = mainSession ? fmtSecRu(mainSession.total_sleep_duration) : '';
@@ -102,15 +92,62 @@ function verifyFirebaseOwner(idToken, fbApiKey, ownerEmail, ownerUid) {
     var user = (data && data.users && data.users.length) ? data.users[0] : null;
     if (!user || user.emailVerified !== true) return false;
     if (String(user.email || '').toLowerCase() !== ownerEmail) return false;
-    if (ownerUid && String(user.localId || '') !== ownerUid) return false;
+    if (!ownerUid || String(user.localId || '') !== ownerUid) return false;
     return true;
   } catch (e) {
     return false;
   }
 }
 
-function doGet() {
-  return jsonOut({ ok: false, error: 'Прямой GET-доступ отключён. Используется проверка токена владельца Firebase Auth.' });
+// Run this function from the private Apps Script editor. Never expose it as a web endpoint.
+function beginOuraAuthorization() {
+  var props=PropertiesService.getScriptProperties();
+  var clientId=props.getProperty('OURA_CLIENT_ID');
+  var redirect=props.getProperty('OURA_REDIRECT_URI');
+  if (!clientId || !props.getProperty('OURA_CLIENT_SECRET') || !redirect || !/^https:\/\/script\.google\.com\//.test(redirect)) throw new Error('Configure Oura OAuth properties');
+  var state=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
+  var verifier=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
+  var challenge=Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,verifier)).replace(/=+$/,'');
+  props.setProperty('OURA_PENDING',JSON.stringify({state:state,verifier:verifier,expires:Date.now()+600000}));
+  var url='https://cloud.ouraring.com/oauth/authorize?response_type=code&client_id='+encodeURIComponent(clientId)+'&redirect_uri='+encodeURIComponent(redirect)+'&scope=daily&state='+encodeURIComponent(state)+'&code_challenge='+encodeURIComponent(challenge)+'&code_challenge_method=S256';
+  console.log(url); // One-time authorization URL; do not share the log.
+}
+function doGet(e) {
+  var params=(e && e.parameter)||{};
+  var lock=LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return jsonOut({ok:false,error:'Повтори позже'});
+  try {
+    var props=PropertiesService.getScriptProperties();
+    var pending=JSON.parse(props.getProperty('OURA_PENDING')||'null');
+    if (!pending || pending.expires<Date.now() || !params.code || params.state!==pending.state) return jsonOut({ok:false,error:'Недействительная или просроченная авторизация'});
+    props.deleteProperty('OURA_PENDING');
+    exchangeOuraToken_(props,{grant_type:'authorization_code',code:params.code,redirect_uri:props.getProperty('OURA_REDIRECT_URI'),code_verifier:pending.verifier});
+    return jsonOut({ok:true,message:'Oura подключено. Вернись в дашборд.'});
+  } catch(err) { return jsonOut({ok:false,error:'Не удалось завершить Oura OAuth'}); }
+  finally { lock.releaseLock(); }
+}
+function exchangeOuraToken_(props,payload) {
+  var client=props.getProperty('OURA_CLIENT_ID'), secret=props.getProperty('OURA_CLIENT_SECRET');
+  if (!client || !secret) throw new Error('Missing Oura OAuth configuration');
+  var res=UrlFetchApp.fetch('https://api.ouraring.com/oauth/token',{
+    method:'post',payload:payload,headers:{Authorization:'Basic '+Utilities.base64Encode(client+':'+secret),'User-Agent':'NataliDashboard/1.1'},muteHttpExceptions:true
+  });
+  if (res.getResponseCode()!==200) throw new Error('Oura OAuth failed');
+  var token=JSON.parse(res.getContentText());
+  if (!token.access_token || !token.refresh_token || !(Number(token.expires_in)>0)) throw new Error('Incomplete token response');
+  props.setProperty('OURA_OAUTH_SESSION',JSON.stringify({access:token.access_token,refresh:token.refresh_token,expires:Date.now()+Number(token.expires_in)*1000}));
+  return token.access_token;
+}
+function getOuraAccessToken_() {
+  var lock=LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var props=PropertiesService.getScriptProperties();
+    var token=JSON.parse(props.getProperty('OURA_OAUTH_SESSION')||'null');
+    if (!token || !token.refresh) throw new Error('Oura not connected');
+    if (token.expires>Date.now()+60000 && token.access) return token.access;
+    return exchangeOuraToken_(props,{grant_type:'refresh_token',refresh_token:token.refresh});
+  } finally {lock.releaseLock();}
 }
 
 function fmtSecRu(seconds) {
