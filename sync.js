@@ -768,7 +768,7 @@ async function readSheetTabs(id, token, wanted) {
   if (!meta.ok) throw Object.assign(new Error('Google Sheets: '+meta.status),{status:meta.status});
   const sheets=(await meta.json()).sheets || [];
   const selected=wanted.map(([title,col,maxRows,optional])=>{
-    const found=sheets.find(s=>normalizeLabel(s.properties.title)===normalizeLabel(title));
+    const found=sheets.find(s=>normalizeLabel(s.properties.title)===normalizeLabel(title)) || (title==='дашборд финансы' ? sheets.find(s=>normalizeLabel(s.properties.title)==='дашбоард финансы') : null);
     if (!found && optional) return null;
     if (!found) throw new Error('Не найден лист «'+title+'»');
     const n=maxRows ? Math.min(maxRows,found.properties.gridProperties?.rowCount || 0) : found.properties.gridProperties?.rowCount || 0;
