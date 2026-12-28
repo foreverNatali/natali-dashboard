@@ -751,6 +751,15 @@ function makeWeightPatch(rows, state) {
   const sorted=[...byDate.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,entry])=>entry);
   return {count:byDate.size,patch:{weights:[...unknown,...sorted],weightStart:Number(state.weightStart)||sorted[0].v}};
 }
+// User-selected source: the spreadsheet's overall accounting balance, not a card total.
+function makeBalancePatch(rows, state) {
+  if (!rows || normalizeLabel(rows[0]?.[4]) !== 'остаток')
+    return {count:0,patch:{},note:'Остаток: не найден заголовок E1 на листе «дашборд финансы»'};
+  const value=sheetNumber(rows[1]?.[4]);
+  if (value===null)
+    return {count:0,patch:{},note:'Остаток: E2 пустая или содержит ошибку, сохранён предыдущий результат'};
+  return {count:1,patch:{cashNow:{...(state.cashNow || {}),sheetBalance:value,sheetBalanceAt:Date.now()}},note:'Остаток E2 обновлён'};
+}
 async function readSheetTabs(id, token, wanted) {
   if (!/^[\w-]{15,100}$/.test(id)) throw new Error('Неверная ссылка на Google Таблицу');
   const base='https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(id);
@@ -758,13 +767,15 @@ async function readSheetTabs(id, token, wanted) {
   const meta=await fetch(base+'?fields=sheets.properties(title,gridProperties(rowCount,columnCount))',{headers});
   if (!meta.ok) throw Object.assign(new Error('Google Sheets: '+meta.status),{status:meta.status});
   const sheets=(await meta.json()).sheets || [];
-  const selected=wanted.map(([title,col])=>{
+  const selected=wanted.map(([title,col,maxRows,optional])=>{
     const found=sheets.find(s=>normalizeLabel(s.properties.title)===normalizeLabel(title));
+    if (!found && optional) return null;
     if (!found) throw new Error('Не найден лист «'+title+'»');
-    const n=found.properties.gridProperties?.rowCount || 0;
+    const n=maxRows ? Math.min(maxRows,found.properties.gridProperties?.rowCount || 0) : found.properties.gridProperties?.rowCount || 0;
     if (!n || n>10000) throw new Error('Размер листа требует настройки диапазона');
     return [title,"'"+found.properties.title.replace(/'/g,"''")+"'!A1:"+col+n];
-  });
+  }).filter(Boolean);
+  if (!selected.length) return {};
   const params=new URLSearchParams({valueRenderOption:'UNFORMATTED_VALUE',dateTimeRenderOption:'SERIAL_NUMBER'});
   selected.forEach(([,range])=>params.append('ranges',range));
   const result=await fetch(base+'/values:batchGet?'+params,{headers});
@@ -790,13 +801,13 @@ async function syncGoogleSheets({silent=true,requestTokenIfMissing=false,nutriti
     if (!token && requestTokenIfMissing) token=await startGoogleSignIn({forceSheetsConsent:true});
     if (!token) { syncStatus.sheetsMessage='Нужно разрешение Google Sheets — нажми «Из таблиц»'; return false; }
     for (const [kind,id] of Object.entries(sources)) {
-      if (nutritionOnly && kind !== 'nutrition') continue;
       if (!id) { notes.push(kind==='finance'?'Финансы не подключены':'Питание и вес не подключены'); continue; }
       try {
-        const tabs=await readSheetTabs(id,token,kind==='finance'?[['доходы','E'],['расходы','E'],['банки','F']]:[['питание','H'],['тело','G']]);
+        const balanceTab=['дашборд финансы','E',2,true];
+        const tabs=await readSheetTabs(id,token,kind==='finance'?(nutritionOnly?[balanceTab]:[['доходы','E'],['расходы','E'],['банки','F'],balanceTab]):[['питание','H'],['тело','G']]);
         if (!firebaseCtx.ownerVerified || firebaseCtx.user?.uid!==uid) return false;
         const state=bridge.getState();
-        const parsers=kind==='finance'?[()=>makeLedgerPatch(tabs['доходы'],tabs['расходы'],state,bridge.getLedgerMonths()),()=>makeBankPatch(tabs['банки'],bridge.getLoans(),state)]:[()=>makeNutritionPatch(tabs['питание'],state,()=>bridge.newDayLog()),()=>makeWeightPatch(tabs['тело'],state)];
+        const parsers=kind==='finance'?[()=>makeBalancePatch(tabs['дашборд финансы'],state),...(!nutritionOnly?[()=>makeLedgerPatch(tabs['доходы'],tabs['расходы'],state,bridge.getLedgerMonths()),()=>makeBankPatch(tabs['банки'],bridge.getLoans(),state)]:[])]:[()=>makeNutritionPatch(tabs['питание'],state,()=>bridge.newDayLog()),()=>makeWeightPatch(tabs['тело'],state)];
         const results=parsers.map(parse=>{try{return parse();}catch(e){return {count:0,patch:{},note:e.message};}});
         const patch={};
         for (const res of results) {
@@ -1511,7 +1522,7 @@ function updateSyncModalUI() {
         <div>
           <strong style="font-size:13px;">2. Закрытые Google Таблицы</strong>
           <div class="muted" style="font-size:11px;">
-            Хранятся приватно в Firestore • Получено: ${fmtTime(syncStatus.lastSheetsAt)}<br>${escAttr(syncStatus.sheetsMessage || "Остаток на картах вносится вручную: в таблице нет однозначного поля.")}
+            Хранятся приватно в Firestore • Получено: ${fmtTime(syncStatus.lastSheetsAt)}<br>${escAttr(syncStatus.sheetsMessage || "Общий остаток: лист «дашборд финансы», E2. Карты и доллары — отдельно.")}
           </div>
         </div>
         <button class="btn-ghost" id="syncSheetsNowBtn" type="button">🔄 Из таблиц</button>

@@ -2175,50 +2175,58 @@
 
     function renderFinRings() {
       try {
-        const cn = state.cashNow || { cards: 0, usdCash: 0, usdCard: 0 };
-        const cards = Number(cn.cards) || 0;
+        const cn = state.cashNow || {};
+        const confirmed = key => Number.isFinite(Number(cn[key])) && Number(cn[key + 'ConfirmedAt']) > 0;
+        const cardsKnown = confirmed('cards');
+        const sheetKnown = typeof cn.sheetBalance === 'number' && Number.isFinite(cn.sheetBalance) && Number(cn.sheetBalanceAt)>0;
+        const totalKnown = sheetKnown || cardsKnown;
+        const total = sheetKnown ? cn.sheetBalance : Number(cn.cards) || 0;
+        const usdCashKnown = confirmed('usdCash'), usdCardKnown = confirmed('usdCard');
+        const cards = Number(cn.cards) || 0, usdCash = Number(cn.usdCash) || 0, usdCard = Number(cn.usdCard) || 0;
         const balanceNote = document.getElementById('cashSourceNote');
-        if (balanceNote) balanceNote.textContent = cn.manualAt ? 'Введено вручную: ' + new Date(cn.manualAt).toLocaleString('ru-RU') : 'Сохранённое значение • актуальный остаток на картах в таблице не указан';
-        const usdCash = Number(cn.usdCash) || 0;
-        const usdCard = Number(cn.usdCard) || 0;
-        const usdTotal = usdCash + usdCard;
-
+        if (balanceNote) balanceNote.textContent = sheetKnown
+          ? 'Общий остаток из таблицы • получено: ' + new Date(cn.sheetBalanceAt).toLocaleString('ru-RU') + '. Карты и доллары ниже — отдельно.'
+          : cardsKnown
+          ? 'Остаток внесён вручную: ' + new Date(cn.cardsConfirmedAt).toLocaleString('ru-RU')
+          : 'Актуальный остаток на картах не указан. Введи сумму в поле ниже.';
         const badge = document.getElementById('cashNowBadge');
         const totEl = document.getElementById('cashNowTotal');
         const usdEl = document.getElementById('cashNowUsdTotal');
         const rowsEl = document.getElementById('cashNowRows');
-
         if (totEl) {
-          totEl.textContent = fmt(cards) + ' ₽';
-          totEl.style.color = cards > 0 ? '#10b981' : 'var(--muted)';
-          totEl.style.textShadow = cards > 0 ? '0 0 18px rgba(16,185,129,0.34)' : 'none';
+          totEl.textContent = totalKnown ? fmtDec(total) + ' ₽' : '— ₽';
+          totEl.style.color = totalKnown && total > 0 ? '#10b981' : 'var(--muted)';
+          totEl.style.textShadow = totalKnown && total > 0 ? '0 0 18px rgba(16,185,129,0.34)' : 'none';
         }
-        if (usdEl) {
-          usdEl.textContent = '💵 ' + fmtDec(usdTotal) + ' $';
-        }
+        if (usdEl) usdEl.textContent = usdCashKnown && usdCardKnown ? '💵 ' + fmtDec(usdCash + usdCard) + ' $' : '💵 — $';
         if (badge) {
-          if (!cn.manualAt) { badge.textContent = 'Не подтверждено'; badge.className = 'badge b-wait'; }
-          else if (cards > 0 || usdTotal > 0) { badge.textContent = 'В плюсе'; badge.className = 'badge b-ok'; }
-          else { badge.textContent = 'На нуле'; badge.className = 'badge b-vio'; }
+          badge.textContent = sheetKnown ? 'Из таблицы' : cardsKnown ? 'Введено вручную' : 'Нет данных';
+          badge.className = 'badge ' + (totalKnown ? 'b-ok' : 'b-wait');
         }
         if (rowsEl) {
           const items = [
-            { key: 'cards',   label: 'Карты (₽)',           val: cards,   color: '#10b981', unit: '₽' },
-            { key: 'usdCash', label: 'Доллары наличные ($)', val: usdCash, color: '#38bdf8', unit: '$' },
-            { key: 'usdCard', label: 'Доллары карта ($)',    val: usdCard, color: '#a855f7', unit: '$' }
+            { key: 'cards', label: 'Карты (₽)', color: '#10b981' },
+            { key: 'usdCash', label: 'Доллары наличные ($)', color: '#38bdf8' },
+            { key: 'usdCard', label: 'Доллары карта ($)', color: '#a855f7' }
           ];
           rowsEl.innerHTML = items.map(function (it) {
             return '<div class="sub-box between" style="padding:7px 10px;">' +
                    '<span style="font-size:12px; font-weight:600;"><span class="dot" style="background:' + it.color + '; margin-right:6px;"></span>' + it.label + '</span>' +
-                   '<input class="num-inp" type="text" inputmode="decimal" value="' + fmtDec(it.val) + '" style="width:112px;" onchange="updCashNow(\'' + it.key + '\', this.value)" onfocus="this.select()" /></div>';
+                   '<input class="num-inp" type="text" inputmode="decimal" placeholder="Указать" value="' + (confirmed(it.key) ? fmtDec(cn[it.key]) : '') + '" style="width:112px;" onchange="updCashNow(\'' + it.key + '\', this.value)" onfocus="this.select()" /></div>';
           }).join('');
         }
       } catch (err) { console.error('renderFinRings:', err); }
     }
+
     function updCashNow(key, val) {
-      if (!state.cashNow) state.cashNow = { cards: 0, usdCash: 0, usdCard: 0 };
-      state.cashNow[key] = parseNumInput(val);
-      state.cashNow.manualAt = Date.now();
+      if (!['cards', 'usdCash', 'usdCard'].includes(key)) return;
+      const clean = String(val).trim().replace(/\s/g, '').replace(',', '.');
+      if (!/^\d+(?:\.\d{1,2})?$/.test(clean) || !Number.isFinite(Number(clean))) {
+        showToast('Введи сумму числом, например 12500'); renderFinRings(); return;
+      }
+      if (!state.cashNow) state.cashNow = {};
+      state.cashNow[key] = Number(clean);
+      state.cashNow[key + 'ConfirmedAt'] = Date.now();
       save(); renderFinRings();
     }
 
@@ -2283,19 +2291,19 @@
         const prot = Math.max(0, Number(log.protein) || 0);
         const hasProtein = !!log.proteinImported || !!log.proteinEntered || prot > 0;
         const pOk = prot >= 105;
-        const pRem = 105 - prot;
+        const pRem = Math.round((105 - prot) * 10) / 10;
         const pSvg = document.getElementById('homeProtRingSvg');
         if (pSvg) {
           const pC1 = pOk ? '#10b981' : '#ef4444';
           const pC2 = pOk ? '#34d399' : '#f43f5e';
-          const bigP = !hasProtein ? '—' : pRem > 0 ? '−' + pRem + ' г' : pRem === 0 ? '✓' : '+' + Math.abs(pRem) + ' г';
+          const bigP = !hasProtein ? '—' : pRem > 0 ? '−' + pRem.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' г' : pRem === 0 ? '✓' : '+' + Math.abs(pRem).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' г';
           const subP = !hasProtein ? 'Нет данных' : pRem > 0 ? 'до 105 г' : pRem === 0 ? 'норма!' : 'сверх';
           pSvg.style.filter = pOk ? 'drop-shadow(0 0 8px rgba(16,185,129,0.40))' : 'drop-shadow(0 0 8px rgba(239,68,68,0.38))';
           pSvg.innerHTML = buildRingSvg('hpGrad', pC1, pC2, prot / 105, bigP, subP, pC1);
         }
         const pSub = document.getElementById('homeProtSub');
         if (pSub) {
-          pSub.textContent = hasProtein ? prot + ' / 105 г' + (log.proteinPartial ? ' • неполные данные' : '') : 'Нет данных';
+          pSub.textContent = hasProtein ? prot.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' / 105 г' + (log.proteinPartial ? ' • неполные данные' : '') : 'Нет данных';
           pSub.style.color = pOk ? '#10b981' : '#ef4444';
         }
 
@@ -2942,11 +2950,23 @@
               h += '<polygon points="' + area + '" fill="url(#bodyWgGrad)" />';
             }
             h += '<polyline points="' + pts + '" fill="none" stroke="#d946ef" stroke-width="2.8" stroke-linecap="round" />';
+            const n = state.weights.length;
+            const ticks = new Set(Array.from({length: Math.min(n, 6)}, (_, i) =>
+              Math.round(i * (n - 1) / Math.max(1, Math.min(n, 6) - 1))));
+            const dateLabel = value => {
+              const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+              return m ? m[3] + '.' + m[2] + (state.weights[0]?.d?.slice(0,4) !== state.weights[n-1]?.d?.slice(0,4) ? '.' + m[1].slice(2) : '') : String(value || '');
+            };
             state.weights.forEach(function (w, i) {
-              const x = pl + 18 + i * sx, y = gy(w.v);
-              h += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.5" fill="#fff" stroke="#d946ef" stroke-width="2.8" />';
-              h += '<text x="' + x.toFixed(1) + '" y="' + (y - 9).toFixed(1) + '" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="800">' + Number(w.v).toFixed(1) + '</text>';
-              h += '<text x="' + x.toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle" fill="' + tc + '" font-size="9.5">' + esc(w.d) + '</text>';
+              const x = pl + 18 + i * sx, y = gy(w.v), last = i === n - 1;
+              const radius = last ? 4.2 : n > 30 ? 1.65 : 3.2;
+              h += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + radius + '" fill="' + (last ? '#fff' : '#d946ef') + '" stroke="#d946ef" stroke-width="' + (last ? 2 : 1) + '"><title>' + esc(w.d) + ' · ' + Number(w.v).toFixed(1) + ' кг</title></circle>';
+              if (last || (i === 0 && n > 2)) {
+                h += '<text x="' + x.toFixed(1) + '" y="' + Math.max(10, y - 10).toFixed(1) + '" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="800">' + Number(w.v).toFixed(1) + '</text>';
+              }
+              if (ticks.has(i)) {
+                h += '<text x="' + x.toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle" fill="' + tc + '" font-size="9.5">' + esc(dateLabel(w.d)) + '</text>';
+              }
             });
           }
           svg.innerHTML = h;
@@ -2964,7 +2984,7 @@
             const prev = origIdx > 0 ? Number(state.weights[origIdx - 1].v) : null;
             let diffHtml = '<span class="muted">старт</span>';
             if (prev !== null) {
-              const d = Number(w.v) - prev;
+              const d = Math.round((Number(w.v) - prev) * 10) / 10;
               const col = d <= 0 ? 'var(--emerald)' : 'var(--rose)';
               diffHtml = '<span style="color:' + col + '; font-weight:700;">' + (d > 0 ? '+' : '') + d.toFixed(1) + '</span>';
             }
@@ -3006,13 +3026,13 @@
         const inp = document.getElementById('proteinInp');
         const kProt = document.getElementById('bodyKpiProt');
         if (badge) {
-          badge.textContent = hasProtein ? val + ' / 105 г (' + pct + '%)' + (log.proteinPartial ? ' • неполные данные' : '') : 'Нет данных';
+          badge.textContent = hasProtein ? val.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' / 105 г (' + pct + '%)' + (log.proteinPartial ? ' • неполные данные' : '') : 'Нет данных';
           badge.className = 'badge ' + (val >= 105 ? 'b-ok' : val >= 60 ? 'b-wait' : 'b-vio');
         }
         if (bar) bar.style.width = pct + '%';
         if (inp) inp.value = hasProtein ? val : '';
         if (kProt) {
-          kProt.textContent = hasProtein ? val + ' / 105' : '—';
+          kProt.textContent = hasProtein ? val.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' / 105' : '—';
           kProt.style.color = val >= 105 ? 'var(--emerald)' : 'var(--violet)';
         }
       } catch (err) { console.error('renderProtein:', err); }
@@ -3308,6 +3328,6 @@
     }
   </script>
   <script src="config.js"></script>
-  <script type="module" src="sync.js"></script>
+  <script type="module" src="sync.js?v=balance-2"></script>
 </body>
 </html>
