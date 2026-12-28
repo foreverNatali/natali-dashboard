@@ -1,0 +1,27 @@
+# ============================================================================
+# СТРОГИЙ БЕЛЫЙ СПИСОК ПУБЛИКАЦИИ (DENY-ALL BY DEFAULT + EXPLICIT ALLOWLIST)
+# Любой файл, не перечисленный ниже со знаком «!», физически заблокирован в Git.
+# ============================================================================
+*
+
+!.gitignore
+!index.html
+!config.js
+!sync.js
+!sequoia.jpg
+!yellowstone.jpg
+!geyser.jpg
+!lincoln.jpg
+!visa.jpg
+!firestore.rules
+!storage.rules
+!SETUP.md
+
+!.github/
+!.github/workflows/
+!.github/workflows/pages.yml
+
+!oura-worker/
+!oura-worker/worker.js
+!oura-worker/wrangler.toml
+!oura-worker/oura-apps-script.gs

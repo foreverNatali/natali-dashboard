@@ -1,0 +1,3298 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Личный дашборд Натали</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & THEMES (OBSIDIAN-VIOLET GLASSMORPHISM / LIGHT)
+       ========================================================================== */
+    :root {
+      --bg: #131026;
+      --bg-glow:
+        radial-gradient(circle at 12% 8%, rgba(192, 38, 211, 0.18), transparent 38%),
+        radial-gradient(circle at 88% 12%, rgba(168, 85, 247, 0.20), transparent 42%),
+        radial-gradient(circle at 50% 92%, rgba(56, 189, 248, 0.11), transparent 46%);
+      --card: rgba(30, 26, 54, 0.92);
+      --card-solid: #1e1a36;
+      --card-elev: #252042;
+      --sub: rgba(255, 255, 255, 0.065);
+      --border: rgba(255, 255, 255, 0.145);
+      --border-strong: rgba(168, 85, 247, 0.48);
+      --input-bg: rgba(15, 12, 30, 0.85);
+      --text: #f5f3fa;
+      --muted: #b0a8cf;
+      --dim: #7f77a3;
+      --magenta: #d946ef;
+      --violet: #a855f7;
+      --emerald: #10b981;
+      --cyan: #38bdf8;
+      --rose: #f43f5e;
+      --amber: #f59e0b;
+      --pink: #ec4899;
+      --accent-grad: linear-gradient(135deg, #c026d3 0%, #9333ea 100%);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      --nav-bg: rgba(19, 16, 38, 0.92);
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    }
+
+    html[data-theme="light"] {
+      --bg: #f6f2eb;
+      --bg-glow:
+        radial-gradient(circle at 12% 8%, rgba(192, 38, 211, 0.06), transparent 40%),
+        radial-gradient(circle at 88% 12%, rgba(168, 85, 247, 0.08), transparent 40%);
+      --card: rgba(255, 255, 255, 0.94);
+      --card-solid: #ffffff;
+      --card-elev: #faf7f2;
+      --sub: #f4efe8;
+      --border: rgba(34, 28, 22, 0.10);
+      --border-strong: rgba(147, 51, 234, 0.35);
+      --input-bg: #faf7f2;
+      --text: #1f1b18;
+      --muted: #665d54;
+      --dim: #92877c;
+      --shadow: 0 8px 24px rgba(45, 36, 26, 0.07);
+      --nav-bg: rgba(246, 242, 235, 0.92);
+    }
+
+    /* ==========================================================================
+       RESET & BASE
+       ========================================================================== */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: var(--font);
+      background-color: var(--bg);
+      background-image: var(--bg-glow);
+      background-attachment: fixed;
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: 56px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    h1, h2, h3, h4, p { margin: 0; }
+    button, input, select { font-family: inherit; }
+    button { cursor: pointer; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(168, 85, 247, 0.22);
+      color: #f3e8ff;
+    }
+    html[data-theme="light"] code { color: #581c87; }
+
+    .container { max-width: 1380px; margin: 0 auto; padding: 0 14px; }
+    @media (min-width: 640px) { .container { padding: 0 22px; } }
+
+    /* ==========================================================================
+       CLEAN HEADER (NO APP TITLE, NO "N" BADGE)
+       ========================================================================== */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--nav-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+    }
+    .greet-col { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .greet-title {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      background: linear-gradient(90deg, #ffffff 0%, #e9d5ff 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      white-space: nowrap;
+    }
+    html[data-theme="light"] .greet-title {
+      background: none;
+      -webkit-text-fill-color: var(--text);
+      color: var(--text);
+    }
+    .greet-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .greet-date { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+
+    /* Day switcher pill */
+    .day-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 4px;
+      border-radius: 999px;
+      background: var(--sub);
+      border: 1px solid var(--border);
+    }
+    .day-arrow {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      font-size: 10px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .day-arrow:hover:not(:disabled) {
+      background: rgba(168, 85, 247, 0.22);
+      color: var(--text);
+    }
+    .day-arrow:disabled { opacity: 0.3; cursor: not-allowed; }
+    .day-label-btn {
+      position: relative;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .day-label-btn:hover { background: rgba(168, 85, 247, 0.14); }
+    .day-date-input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .day-today-btn {
+      border: 1px solid rgba(168, 85, 247, 0.45);
+      background: rgba(168, 85, 247, 0.16);
+      color: var(--violet);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .day-today-btn:hover { background: rgba(168, 85, 247, 0.3); color: #fff; }
+    .archive-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(245, 158, 11, 0.16);
+      color: var(--amber);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+    }
+
+    /* Navigation tabs */
+    .nav-pills {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 14px;
+      background: var(--sub);
+      border: 1px solid var(--border);
+      overflow-x: auto;
+      max-width: 100%;
+    }
+    .nav-pills::-webkit-scrollbar { display: none; }
+    .pill-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 13px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .pill-btn:hover { color: var(--text); }
+    .pill-btn.active {
+      background: var(--accent-grad);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(168, 85, 247, 0.38);
+    }
+
+    .hdr-actions { display: flex; align-items: center; gap: 8px; }
+    .btn-ghost {
+      background: var(--sub);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn-ghost:hover { border-color: var(--border-strong); }
+    .btn-ghost.active-filter {
+      background: rgba(168, 85, 247, 0.22);
+      border-color: rgba(168, 85, 247, 0.6);
+      color: #fff;
+    }
+    html[data-theme="light"] .btn-ghost.active-filter { color: #581c87; }
+    .btn-primary {
+      background: var(--accent-grad);
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 6px 16px rgba(192, 38, 211, 0.3);
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .btn-primary:hover { opacity: 0.94; }
+    .btn-primary:active { transform: scale(0.98); }
+
+    /* ==========================================================================
+       GRIDS, CARDS & UTILITIES
+       ========================================================================== */
+    .tab-panel { display: none; margin-top: 18px; }
+    .tab-panel.active { display: block; animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .bento-home {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    @media (min-width: 740px) { .bento-home { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1140px) { .bento-home { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 960px) { .grid-2 { grid-template-columns: 1.02fr 1.18fr; } }
+
+    .grid-goals { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 760px) { .grid-goals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1180px) { .grid-goals { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+    .grid-vision { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 680px) { .grid-vision { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1060px) { .grid-vision { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .wrap { flex-wrap: wrap; }
+    .muted { color: var(--muted); }
+    .fw-b { font-weight: 700; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      transition: border-color 0.2s ease;
+    }
+    .card:hover { border-color: rgba(168, 85, 247, 0.24); }
+    .sub-box {
+      background: var(--sub);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.055em;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .b-ok { background: rgba(16, 185, 129, 0.16); color: var(--emerald); }
+    .b-warn { background: rgba(244, 63, 94, 0.16); color: var(--rose); }
+    .b-wait { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
+    .b-vio { background: rgba(168, 85, 247, 0.18); color: var(--violet); }
+    .b-cyan { background: rgba(56, 189, 248, 0.20); color: var(--cyan); border: 1px solid rgba(56, 189, 248, 0.4); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+    .input, .num-inp {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      outline: none;
+    }
+    .input:focus, .num-inp:focus { border-color: var(--violet); }
+    .num-inp { width: 92px; text-align: right; font-weight: 600; padding: 5px 8px; }
+
+    .chk {
+      width: 18px;
+      height: 18px;
+      border-radius: 6px;
+      border: 1.5px solid var(--dim);
+      background: transparent;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .chk.on { background: var(--emerald); border-color: var(--emerald); }
+
+    /* Sleep metrics */
+    .sleep-metrics-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .sleep-metric-btn {
+      background: var(--sub);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px 5px;
+      text-align: center;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      transition: border-color 0.15s ease;
+    }
+    .sleep-metric-btn:hover { border-color: var(--violet); }
+
+    /* Health Variant 3 */
+    .three-rings-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      align-items: start;
+    }
+    .ring-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .ring-name { font-size: 12px; font-weight: 800; color: var(--text); margin-top: 4px; }
+    .ring-sub { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+    .ring-btn-row { display: flex; gap: 4px; margin-top: 6px; justify-content: center; }
+    .mini-ctrl {
+      background: var(--sub);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 2px 7px;
+      font-size: 10px;
+      font-weight: 700;
+      border-radius: 6px;
+    }
+    .mini-ctrl:hover { border-color: var(--violet); }
+    .weight-track-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--muted);
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Steps Bar inside Health card */
+    .steps-box {
+      padding: 10px 13px;
+      border-radius: 14px;
+      background: var(--sub);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .steps-box:hover { border-color: var(--border-strong); }
+    .steps-box.done {
+      border-color: rgba(16, 185, 129, 0.48);
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.14);
+    }
+    .steps-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      margin-bottom: 7px;
+    }
+    .steps-track {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.10);
+      overflow: hidden;
+    }
+    html[data-theme="light"] .steps-track { background: rgba(34, 28, 22, 0.12); }
+    .steps-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ef4444, #f59e0b);
+      transition: width 0.25s ease, background 0.25s ease;
+    }
+    .steps-fill.done {
+      background: linear-gradient(90deg, #10b981, #38bdf8);
+    }
+    .steps-hint {
+      font-size: 10.5px;
+      color: var(--muted);
+      margin-top: 5px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Prominent Water Block */
+    .water-box {
+      padding: 13px 14px 12px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(14, 165, 233, 0.06));
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.12);
+    }
+    .water-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .water-drop-btn {
+      height: 36px;
+      border-radius: 10px;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.16s ease;
+    }
+
+    /* Equalizer & Habits */
+    .eq-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 4px;
+      padding: 9px;
+      background: var(--sub);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 8px;
+    }
+    .eq-col { display: flex; flex-direction: column-reverse; gap: 3px; cursor: pointer; }
+    .eq-cell { height: 7px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); }
+    html[data-theme="light"] .eq-cell { background: rgba(34, 28, 22, 0.12); }
+    .eq-cell.on { background: var(--accent-grad); box-shadow: 0 0 8px rgba(168, 85, 247, 0.28); }
+
+    .habit-item {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 12px;
+      color: var(--text);
+      text-align: left;
+      background: var(--sub);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .habit-item.pending {
+      border-color: rgba(168, 85, 247, 0.36);
+      background: rgba(168, 85, 247, 0.09);
+    }
+    .habit-item.done {
+      border-color: rgba(16, 185, 129, 0.32);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    /* 3-Layer Dream Image Stage */
+    .dream-stage {
+      position: relative;
+      height: 194px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #141026;
+    }
+    .dream-fb {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+      gap: 6px;
+      color: #fff;
+    }
+    .dream-fb-icon { font-size: 40px; line-height: 1; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45)); }
+    .dream-fb-title { font-size: 15.5px; font-weight: 800; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
+    .dream-fb-sub { font-size: 11px; opacity: 0.92; }
+    .dream-fb-hint {
+      font-size: 10px;
+      background: rgba(0, 0, 0, 0.32);
+      padding: 3px 9px;
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+    }
+    .dream-img {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .dream-overlay {
+      position: absolute;
+      inset: auto 0 0 0;
+      z-index: 3;
+      padding: 10px 12px;
+      background: linear-gradient(to top, rgba(6, 5, 14, 0.88), rgba(6, 5, 14, 0.25), transparent);
+      color: #fff;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .dream-overlay button, .dream-overlay label { pointer-events: auto; }
+    .btn-upload-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(192, 38, 211, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(6px);
+    }
+    .btn-upload-chip:hover { background: rgba(168, 85, 247, 0.96); }
+    .btn-reset-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: rgba(15, 12, 28, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .thumb-strip {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .thumb-btn {
+      position: relative;
+      height: 36px;
+      border-radius: 9px;
+      overflow: hidden;
+      border: 1.5px solid var(--border);
+      padding: 0;
+      background: #141026;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .thumb-btn.active { border-color: var(--magenta); box-shadow: 0 0 10px rgba(217, 70, 239, 0.4); }
+    .thumb-fb {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 800;
+      color: #fff;
+    }
+    .thumb-img {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Debt KPIs + 18-Month Payoff Grid */
+    .debt-kpi-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (max-width: 520px) { .debt-kpi-strip { grid-template-columns: 1fr; } }
+    .dkpi {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+    }
+    .dkpi-l { font-size: 10px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+    .dkpi-v { font-size: 14.5px; font-weight: 800; margin-top: 2px; }
+    .dkpi-s { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+
+    .avalanche-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    @media (min-width: 560px) { .avalanche-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (min-width: 1180px) { .avalanche-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+    .av-tile {
+      border-radius: 12px;
+      background: var(--sub);
+      border: 1px solid var(--border);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      text-align: left;
+      color: var(--text);
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .av-tile:hover { transform: translateY(-1px); border-color: var(--violet); }
+    .av-tile.paid {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(168, 85, 247, 0.22));
+      border-color: rgba(16, 185, 129, 0.65);
+    }
+    .av-tile.ms { border-color: rgba(245, 158, 11, 0.72); }
+    .av-m { font-size: 10.5px; font-weight: 800; color: var(--muted); }
+    .av-tile.paid .av-m { color: var(--text); }
+    .av-rem { font-size: 12.5px; font-weight: 800; }
+    .av-bar { width: 100%; height: 5px; border-radius: 999px; background: rgba(16, 185, 129, 0.18); overflow: hidden; }
+    .av-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #f43f5e, #a855f7); }
+    .av-tile.paid .av-fill { background: linear-gradient(90deg, #10b981, #38bdf8); }
+    .av-pct { font-size: 9.5px; font-weight: 700; color: var(--emerald); }
+    .av-ms {
+      font-size: 8.5px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.20);
+      color: var(--amber);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .av-tile.paid .av-ms { background: rgba(16, 185, 129, 0.22); color: var(--emerald); }
+
+    /* Tables */
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1px solid var(--border); }
+    .tbl { width: 100%; border-collapse: collapse; min-width: 560px; font-size: 12px; }
+    .tbl th {
+      text-align: left; padding: 9px 11px;
+      background: var(--sub); color: var(--muted);
+      font-size: 10.5px; font-weight: 800; text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+    }
+    .tbl td { padding: 8px 11px; border-bottom: 1px solid var(--border); }
+    .tbl tr:last-child td { border-bottom: none; }
+    .tbl tr.grp td { background: var(--sub); font-weight: 800; letter-spacing: 0.04em; font-size: 10.5px; text-transform: uppercase; padding: 7px 11px; }
+    .tbl tr.grp-inc td { background: rgba(94, 234, 212, 0.09); color: #99f6e4; border-left: 3px solid #2dd4bf; }
+    .tbl tr.grp-mand td { background: rgba(185, 28, 28, 0.14); color: #fca5a5; border-left: 3px solid #b91c1c; }
+    .tbl tr.grp-base td { background: rgba(147, 197, 253, 0.09); color: #bfdbfe; border-left: 3px solid #60a5fa; }
+    .tbl tr.grp-ctrl td { background: rgba(252, 211, 77, 0.09); color: #fde68a; border-left: 3px solid #eab308; }
+    html[data-theme="light"] .tbl tr.grp-inc td { color: #0f766e; }
+    html[data-theme="light"] .tbl tr.grp-mand td { color: #991b1b; }
+    html[data-theme="light"] .tbl tr.grp-base td { color: #1d4ed8; }
+    html[data-theme="light"] .tbl tr.grp-ctrl td { color: #a16207; }
+
+    /* Compact Ledger & Expense Breakdown */
+    .ledger-layout { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
+    @media (min-width: 920px) { .ledger-layout { grid-template-columns: 1.45fr 1fr; } }
+    .tbl-compact { min-width: 440px; font-size: 11.5px; }
+    .tbl-compact th { padding: 7px 9px; font-size: 10px; }
+    .tbl-compact td { padding: 5px 9px; }
+    .tbl-compact .num-inp { width: 82px; padding: 3px 6px; font-size: 11.5px; }
+    .ledger-kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    .exp-bar-row { display: flex; flex-direction: column; gap: 3px; }
+    .exp-bar-track { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    html[data-theme="light"] .exp-bar-track { background: rgba(34,28,22,0.10); }
+    .exp-bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    /* Photo Gallery */
+    .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 12px; }
+    .photo-card { background: var(--sub); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .photo-card img { width: 100%; height: 170px; object-fit: cover; display: block; cursor: zoom-in; }
+
+    /* Body Tab Variant 2 */
+    .body-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (min-width: 720px) { .body-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .kpi-tile {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 13px 16px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-l { font-size: 10.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-v { font-size: 22px; font-weight: 800; margin-top: 3px; letter-spacing: -0.02em; }
+    .body-mid-grid { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+    @media (min-width: 900px) { .body-mid-grid { grid-template-columns: 1.5fr 1fr; } }
+    .mini-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .mini-tbl th {
+      text-align: left;
+      font-size: 10px;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .mini-tbl td { padding: 7px 8px; border-bottom: 1px solid var(--border); }
+    .mini-tbl tr:last-child td { border-bottom: none; }
+
+    /* Goals Summary (Variant 1: Total Ring + Sphere Bars) */
+    .goals-summary-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+      align-items: center;
+    }
+    @media (min-width: 720px) {
+      .goals-summary-grid { grid-template-columns: 210px 1fr; }
+    }
+    .goals-ring-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 5px;
+    }
+    .sphere-bar-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 4px 8px;
+      text-align: left;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 100%;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .sphere-bar-btn:hover { background: var(--sub); border-color: var(--border); }
+    .sphere-bar-btn.active {
+      background: rgba(168, 85, 247, 0.14);
+      border-color: rgba(168, 85, 247, 0.45);
+    }
+    .sphere-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--sub);
+      overflow: hidden;
+    }
+    .sphere-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    /* Modals & Toast */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(5, 3, 12, 0.72);
+      backdrop-filter: blur(8px);
+    }
+    .modal-bg.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 580px;
+      max-height: 86vh;
+      overflow-y: auto;
+      background: var(--card-elev);
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #1d1936;
+      color: #fff;
+      border: 1px solid var(--border-strong);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 100;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Mandatory Auth Gate — hides dashboard completely until owner is verified */
+    body.auth-locked > header,
+    body.auth-locked > main,
+    body.auth-locked > .modal-bg:not(#authGateOverlay) {
+      display: none !important;
+    }
+    .auth-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background-color: var(--bg);
+      background-image: var(--bg-glow);
+    }
+    body.auth-locked .auth-gate {
+      display: flex;
+    }
+  </style>
+</head>
+<body class="auth-locked">
+
+  <div id="authGateOverlay" class="auth-gate">
+    <div class="card" style="max-width:410px; width:100%; text-align:center; align-items:center; gap:14px; padding:28px 24px;">
+      <div style="font-size:38px; line-height:1;">🔒</div>
+      <h2 style="font-size:19px; font-weight:800; letter-spacing:-0.02em;">Личный дашборд Натали</h2>
+      <p id="authGateStatus" class="muted" style="font-size:12.5px; line-height:1.5;">
+        Проверяем сохранённую сессию входа…
+      </p>
+      <button id="authGateSignInBtn" class="btn-primary" type="button" style="width:100%; padding:11px 16px; font-size:13px; display:none;">
+        🔐 Войти через Google
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       CLEAN HEADER (NO APP TITLE, NO "N" BADGE)
+       ======================================================================== -->
+  <header class="header">
+    <div class="container header-inner">
+      <div class="greet-col">
+        <div class="greet-title" id="greetingTitle">Добрый вечер, Натали 🌙</div>
+        <div class="greet-meta">
+          <div class="day-pill">
+            <button class="day-arrow" id="dayPrevBtn" onclick="shiftDay(-1)" title="Предыдущий день">◀</button>
+            <button class="day-label-btn" type="button" title="Выбрать дату" onclick="openDatePicker()">
+              <span id="dayLabelText">Сегодня • 25 дек</span>
+              <input id="dayPickerInp" class="day-date-input" type="date" onchange="selectDay(this.value)" />
+            </button>
+            <button class="day-arrow" id="dayNextBtn" onclick="shiftDay(1)" title="Следующий день">▶</button>
+          </div>
+          <button id="goTodayBtn" class="day-today-btn" onclick="goToday()" style="display:none;">К сегодня</button>
+          <span id="archiveBadge" class="archive-badge" style="display:none;">Архив дня</span>
+        </div>
+      </div>
+
+      <nav class="nav-pills" aria-label="Разделы">
+        <button class="pill-btn active" id="nav-home" onclick="switchTab('home')">Главная</button>
+        <button class="pill-btn" id="nav-finance" onclick="switchTab('finance')">Финансы и долги</button>
+        <button class="pill-btn" id="nav-goals" onclick="switchTab('goals')">Цели 2027</button>
+        <button class="pill-btn" id="nav-body" onclick="switchTab('body')">Тело 62 кг</button>
+        <button class="pill-btn" id="nav-vision" onclick="switchTab('vision')">Карта желаний</button>
+      </nav>
+
+      <div class="hdr-actions">
+        <button class="btn-ghost" id="themeBtn" onclick="toggleTheme()" title="Сменить тему">🌙</button>
+        <button class="btn-primary" onclick="renderAll(); showToast('Данные обновлены');">🔄 Обновить всё</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ======================================================================
+         TAB 1: ГЛАВНАЯ (EXACT 3×2 GRID, 6 DIRECT .card SIBLINGS)
+         ====================================================================== -->
+    <section id="tab-home" class="tab-panel active">
+      <div class="bento-home">
+
+        <!-- 1. СОН 180° -->
+        <div class="card" style="justify-content:space-between;">
+          <div class="card-head">
+            <span class="card-title">🌙 Сон 180°</span>
+            <span id="sleepBadge" class="badge b-ok">24 / 41</span>
+          </div>
+          <div style="display:flex; flex-direction:column; align-items:center;">
+            <svg id="sleepSvg" viewBox="0 0 320 176" style="width:100%; max-width:292px; height:auto; display:block;"></svg>
+            <div class="muted" style="font-size:11px; margin-bottom:8px;">Кликни по любому делению на дуге</div>
+          </div>
+          <div id="sleepMetricsRow" class="sleep-metrics-row" style="margin-bottom:0;"></div>
+        </div>
+
+        <!-- 2. КОЛЕСО ЖИЗНИ 2027 -->
+        <div class="card" style="justify-content:space-between;">
+          <div class="card-head">
+            <span class="card-title">🎯 Колесо жизни 2027</span>
+            <button class="btn-ghost" onclick="openModal('wheelModal')" style="padding:4px 10px; font-size:11px;">⚙️ Шаги и база</button>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:center; flex:1;">
+            <svg id="wheelSvg" viewBox="0 0 380 300" style="width:100%; max-width:340px; height:auto; display:block;"></svg>
+          </div>
+          <div class="between muted" style="font-size:11px; margin-top:6px;">
+            <span style="color:var(--violet); font-weight:700;">● Заполнено</span>
+            <span>◌ Осталось до 10 (пунктир)</span>
+          </div>
+        </div>
+
+        <!-- 3. ДЕНЬГИ СЕЙЧАС -->
+        <div class="card" style="justify-content:space-between;">
+          <div class="card-head" style="margin-bottom:8px;">
+            <span class="card-title">💳 Деньги сейчас</span>
+            <span id="cashNowBadge" class="badge b-ok">В плюсе</span>
+          </div>
+          <div style="text-align:center; padding:8px 0 12px;">
+            <div id="cashNowTotal" style="font-size:32px; font-weight:800; letter-spacing:-0.03em; color:var(--emerald); text-shadow:0 0 18px rgba(16,185,129,0.32);">+0 ₽</div>
+            <div id="cashNowUsdTotal" style="font-size:13px; font-weight:700; color:var(--cyan); margin-top:4px;">0 $</div>
+          </div>
+          <div id="cashNowRows" class="stack" style="gap:7px;"></div>
+          <button class="btn-ghost" onclick="switchTab('finance')" style="margin-top:12px; width:100%; text-align:center; font-size:11.5px; color:var(--violet); border-color:rgba(168,85,247,0.35);">Долги и план →</button>
+        </div>
+
+        <!-- 4. ЗДОРОВЬЕ И ВЕС (VARIANT 3) -->
+        <div class="card" style="justify-content:space-between; gap:14px;">
+          <div class="card-head" style="margin-bottom:0;">
+            <span class="card-title">💚 Здоровье и вес</span>
+            <button onclick="promptEditWeight()" title="Кликни, чтобы обновить вес"
+              style="background:none; border:none; padding:0; color:var(--text); font-size:19px; font-weight:800; letter-spacing:-0.02em; cursor:pointer;">
+              <span id="homeWeightTop">— кг</span>
+            </button>
+          </div>
+
+          <div class="three-rings-grid">
+            <div class="ring-col">
+              <svg id="homeWeightRingSvg" viewBox="0 0 100 100" style="width:100%; max-width:104px; height:auto; display:block;"></svg>
+              <span class="ring-name">Вес</span>
+              <button class="ring-sub" onclick="promptEditWeight()" title="Кликни, чтобы обновить вес"
+                style="background:none; border:none; padding:2px 6px; border-radius:6px; cursor:pointer;">
+                <span id="homeWeightSub">— / 62.0 кг</span>
+              </button>
+            </div>
+            <div class="ring-col">
+              <svg id="homeProtRingSvg" viewBox="0 0 100 100" style="width:100%; max-width:104px; height:auto; display:block;"></svg>
+              <span class="ring-name">Белок</span>
+              <span id="homeProtSub" class="ring-sub">0 / 105 г</span>
+              <div class="ring-btn-row">
+                <button class="mini-ctrl" onclick="addProtein(-10)">−10</button>
+                <button class="mini-ctrl" onclick="addProtein(20)">+20</button>
+              </div>
+            </div>
+            <div class="ring-col">
+              <svg id="homeKcalRingSvg" viewBox="0 0 100 100" style="width:100%; max-width:104px; height:auto; display:block;"></svg>
+              <span class="ring-name">Калории</span>
+              <span id="homeKcalSub" class="ring-sub">0 / 1 650</span>
+              <div class="ring-btn-row">
+                <button class="mini-ctrl" onclick="addKcal(-100)">−100</button>
+                <button class="mini-ctrl" onclick="addKcal(300)">+300</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="weight-track-footer">
+            <span>Старт: <strong id="homeWeightStart" style="color:var(--text);">— кг</strong></span>
+            <span id="homeWeightPct" style="color:var(--emerald); font-weight:700;">Пройдено 0%</span>
+            <span><strong style="color:var(--text);">62.0 кг</strong></span>
+          </div>
+
+          <div class="steps-box" id="stepsBox" onclick="openStepsModal()" title="Кликни, чтобы обновить шаги">
+            <div class="steps-top">
+              <span style="font-weight:800;">👟 Шаги сегодня</span>
+              <span id="stepsVal" style="font-weight:800; color:#ef4444;">0 / 10 000</span>
+            </div>
+            <div class="steps-track">
+              <div class="steps-fill" id="stepsFill" style="width:0%;"></div>
+            </div>
+            <div class="steps-hint">
+              <span id="stepsSub">Осталось 10 000 шагов</span>
+              <span id="stepsPct" style="font-weight:700;">0%</span>
+            </div>
+          </div>
+
+          <div class="water-box">
+            <div class="between">
+              <span style="font-size:13px; font-weight:800;">💧 Вода сегодня</span>
+              <span id="waterText" class="badge b-cyan">5 / 8 (~1.25 л)</span>
+            </div>
+            <div id="waterRow" class="water-grid"></div>
+          </div>
+        </div>
+
+        <!-- 5. МОЙ ДЕНЬ & ПРИВЫЧКИ -->
+        <div class="card" style="justify-content:space-between;">
+          <div class="card-head wrap" style="margin-bottom:8px;">
+            <span class="card-title">⚡ Мой день & Привычки</span>
+            <div class="row" style="gap:6px;">
+              <span id="undoneBadge" class="badge b-wait">Не сделано: 0</span>
+              <span class="muted" style="font-size:11px;">Энергия: <strong id="energyPct" style="color:var(--emerald);">80%</strong></span>
+            </div>
+          </div>
+          <div id="eqGrid" class="eq-grid" title="Кликни по столбцу, чтобы изменить энергию"></div>
+          <div class="between" style="margin-bottom:8px;">
+            <button id="taskFilterBtn" class="btn-ghost" onclick="toggleTaskFilter()" style="padding:3px 9px; font-size:11px;">Только не сделанные</button>
+            <span class="muted" style="font-size:10.5px;">Привычки недели и дня</span>
+          </div>
+          <div id="dailyTasksList" class="stack" style="gap:6px; flex:1; margin-bottom:10px; max-height:178px; overflow-y:auto; padding-right:2px;"></div>
+          <div class="row">
+            <input id="newTaskInp" class="input" style="flex:1;" type="text" placeholder="+ Добавить задачу на день..." onkeydown="if(event.key==='Enter') addDailyTask();" />
+            <button class="btn-primary" onclick="addDailyTask()">+</button>
+          </div>
+        </div>
+
+        <!-- 6. МЕЧТЫ & ИТОГИ ДНЯ -->
+        <div class="card" style="justify-content:space-between;">
+          <div class="card-head">
+            <span class="card-title">✨ Мечты & Итоги дня</span>
+            <div class="row">
+              <button class="btn-ghost" onclick="moveSlide(-1)" style="padding:2px 9px;">‹</button>
+              <button class="btn-ghost" onclick="moveSlide(1)" style="padding:2px 9px;">›</button>
+            </div>
+          </div>
+          <div id="homeDreamBox" class="dream-stage"></div>
+          <div id="homeDreamThumbs" class="thumb-strip"></div>
+          <div class="row" style="margin-top:10px;">
+            <input id="reflectionInp" class="input" style="flex:1;" type="text" placeholder="Итог дня / инсайт..." onkeydown="if(event.key==='Enter') saveReflection();" />
+            <button class="btn-primary" onclick="saveReflection()">Сохранить</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 2: ФИНАНСЫ И ДОЛГИ
+         ====================================================================== -->
+    <section id="tab-finance" class="tab-panel">
+      <div class="stack">
+        <div class="card">
+          <div class="card-head wrap">
+            <div>
+              <h2 style="font-size:18px; font-weight:800;">Долги и план погашения</h2>
+              <p class="muted" style="font-size:12px;">Автоматическая «лавина» (Янв 27 – Июн 28) • Клик по месяцу отмечает прогресс</p>
+            </div>
+            <div class="row wrap">
+              <span class="muted" style="font-size:12px;">Остаток:</span>
+              <strong id="debtHeaderRem" style="font-size:18px; color:var(--rose);">0 ₽</strong>
+            </div>
+          </div>
+
+          <div class="grid-2" style="align-items:start;">
+            <div class="sub-box">
+              <svg id="debtBubbleSvg" viewBox="0 0 540 275" style="width:100%; height:auto; display:block;"></svg>
+              <div id="debtLegend" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; font-size:11.5px;"></div>
+            </div>
+
+            <div class="sub-box stack" style="gap:12px;">
+              <div class="debt-kpi-strip">
+                <div class="dkpi">
+                  <div class="dkpi-l">Осталось долга</div>
+                  <div id="dkpiRem" class="dkpi-v" style="color:var(--rose);">0 ₽</div>
+                  <div id="dkpiRemSub" class="dkpi-s">из 0 ₽</div>
+                </div>
+                <div class="dkpi">
+                  <div class="dkpi-l">Погашено (%)</div>
+                  <div id="dkpiPaid" class="dkpi-v" style="color:var(--emerald);">0%</div>
+                  <div id="dkpiPaidSub" class="dkpi-s">0 ₽ закрыто</div>
+                </div>
+                <div class="dkpi">
+                  <div class="dkpi-l">Ежемес. нагрузка</div>
+                  <div id="dkpiBurden" class="dkpi-v" style="color:var(--violet);">0 ₽</div>
+                  <div id="dkpiBurdenSub" class="dkpi-s">Свободно: 0 ₽/мес</div>
+                </div>
+              </div>
+
+              <div class="between wrap">
+                <span class="fw-b" style="font-size:12.5px;">Сетка по месяцам (Янв 27 – Июн 28)</span>
+                <div class="row">
+                  <span id="avPaidBadge" class="badge b-ok">Закрыто: 0 / 18</span>
+                  <span id="avLeftBadge" class="badge b-wait">Осталось: 18</span>
+                </div>
+              </div>
+              <div id="avalancheGrid" class="avalanche-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head wrap">
+            <div>
+              <h2 style="font-size:18px; font-weight:800;">Доходы и расходы</h2>
+              <p class="muted" style="font-size:12px;">Компактная таблица • Сравнение с прошлым месяцем и структура трат</p>
+            </div>
+            <div class="row wrap" style="gap:8px;">
+              <div class="day-pill">
+                <button class="day-arrow" id="ledgerPrevBtn" onclick="shiftLedgerMonth(-1)" title="Предыдущий месяц">◀</button>
+                <span id="ledgerMonthLabel" style="font-size:11.5px; font-weight:700; padding:2px 8px; min-width:86px; text-align:center;">Дек 2026</span>
+                <button class="day-arrow" id="ledgerNextBtn" onclick="shiftLedgerMonth(1)" title="Следующий месяц">▶</button>
+              </div>
+              <span id="ledgerNetBadge" class="badge b-ok">Баланс: +0 ₽</span>
+            </div>
+          </div>
+
+          <div class="ledger-kpi-row">
+            <div class="dkpi">
+              <div class="dkpi-l">Доходы</div>
+              <div id="ledIncVal" class="dkpi-v" style="color:var(--emerald);">0 ₽</div>
+              <div id="ledIncCmp" class="dkpi-s">—</div>
+            </div>
+            <div class="dkpi">
+              <div class="dkpi-l">Расходы</div>
+              <div id="ledExpVal" class="dkpi-v" style="color:var(--rose);">0 ₽</div>
+              <div id="ledExpCmp" class="dkpi-s">—</div>
+            </div>
+            <div class="dkpi">
+              <div class="dkpi-l">Остаток</div>
+              <div id="ledNetVal" class="dkpi-v" style="color:var(--violet);">0 ₽</div>
+              <div id="ledNetCmp" class="dkpi-s">—</div>
+            </div>
+          </div>
+
+          <div class="ledger-layout">
+            <div class="table-wrap">
+              <table class="tbl tbl-compact">
+                <thead><tr><th>Категория</th><th>План (₽)</th><th>Факт (₽)</th><th>Откл.</th></tr></thead>
+                <tbody id="ledgerBody"></tbody>
+              </table>
+            </div>
+
+            <div class="sub-box stack" style="gap:10px;">
+              <div class="between">
+                <span class="fw-b" style="font-size:12px;">Куда уходят деньги</span>
+                <span id="expCompareHint" class="muted" style="font-size:10.5px;">факт месяца</span>
+              </div>
+              <div id="expenseBarsBox" class="stack" style="gap:8px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head wrap">
+            <div>
+              <h2 style="font-size:18px; font-weight:800;">🎮 Игра «+10% к доходу» (Сен 26 – Сен 27)</h2>
+              <p class="muted" style="font-size:12px;">План (+10% каждый месяц) и фактическая сумма за месяц</p>
+            </div>
+            <div class="row wrap">
+              <span class="muted" style="font-size:11.5px;">База (₽):</span>
+              <input id="gameBaseInp" class="num-inp" type="number" step="5000" value="0" onchange="setGameBase(this.value)" />
+              <button id="gameToggleBtn" class="btn-ghost" onclick="toggleGameMonths()">Показать все (13 мес)</button>
+            </div>
+          </div>
+          <div class="sub-box" style="margin-bottom:12px; overflow-x:auto;">
+            <svg id="gameLineSvg" viewBox="0 0 680 185" style="width:100%; min-width:460px; height:auto; display:block;"></svg>
+          </div>
+          <div class="table-wrap">
+            <table class="tbl">
+              <thead>
+                <tr><th>Месяц</th><th>План (+10%)</th><th>Факт (₽)</th><th>Разница</th></tr>
+              </thead>
+              <tbody id="gameTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 3: ЦЕЛИ 2027
+         ====================================================================== -->
+    <section id="tab-goals" class="tab-panel">
+      <div class="stack">
+        <div class="between wrap" style="gap:10px;">
+          <div>
+            <h2 style="font-size:18px; font-weight:800;">Цели 2027</h2>
+            <p class="muted" style="font-size:12px;">Добавляй, редактируй или удаляй карточки целей — всё сохраняется автоматически</p>
+          </div>
+          <div class="row wrap" style="gap:8px;">
+            <button id="goalFilterResetBtn" class="btn-ghost" onclick="setGoalSphereFilter(null)" style="display:none; font-size:11.5px;">Показать все сферы</button>
+            <button class="btn-primary" onclick="openGoalModal()">+ Добавить цель</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="goals-summary-grid">
+            <div class="goals-ring-col">
+              <svg id="goalsTotalSvg" viewBox="0 0 100 100" style="width:120px; height:120px; display:block;"></svg>
+              <strong style="font-size:13px;">Общий прогресс 2027</strong>
+              <span id="goalsTotalSub" class="muted" style="font-size:11px;">0 / 20 закрыто • 0 в процессе</span>
+            </div>
+            <div id="goalsSphereBars" class="stack" style="gap:6px;"></div>
+          </div>
+        </div>
+        <div id="goalsGrid" class="grid-goals"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 4: ТЕЛО 62 КГ
+         ====================================================================== -->
+    <section id="tab-body" class="tab-panel">
+      <div class="stack">
+        <!-- 4 KPI tiles -->
+        <div class="body-kpi-grid">
+          <div class="kpi-tile">
+            <div class="kpi-l">Сейчас</div>
+            <div id="bodyKpiNow" class="kpi-v" style="color:var(--rose);">— кг</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-l">Осталось</div>
+            <div id="bodyKpiRem" class="kpi-v">— кг</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-l">Пройдено</div>
+            <div id="bodyKpiPct" class="kpi-v" style="color:var(--emerald);">0%</div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-l">Белок сегодня</div>
+            <div id="bodyKpiProt" class="kpi-v" style="color:var(--violet);">0 / 105</div>
+          </div>
+        </div>
+
+        <!-- Chart + Measurements History -->
+        <div class="body-mid-grid">
+          <div class="card">
+            <div class="card-head wrap">
+              <div>
+                <h2 style="font-size:16px; font-weight:800;">Динамика веса</h2>
+                <p class="muted" style="font-size:11.5px;">Шкала 60–70 кг • Цель 62.0 кг</p>
+              </div>
+              <div class="row wrap" style="gap:6px;">
+                <input id="weightDateInp" class="input" type="text" style="width:96px; padding:5px 8px;" placeholder="Дата (25 дек)" />
+                <input id="weightValInp" class="num-inp" type="number" step="0.1" style="width:74px;" placeholder="62.0" />
+                <button class="btn-primary" onclick="addWeight()" style="padding:6px 12px;">+ Записать</button>
+              </div>
+            </div>
+            <svg id="weightSvg" viewBox="0 0 540 175" style="width:100%; height:auto; display:block;"></svg>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3 style="font-size:15px; font-weight:800;">История замеров</h3>
+              <span id="weightCountBadge" class="muted" style="font-size:11.5px;">0 записей</span>
+            </div>
+            <div style="max-height:200px; overflow-y:auto;">
+              <table class="mini-tbl">
+                <thead><tr><th>Дата</th><th>Вес</th><th>Изм.</th><th></th></tr></thead>
+                <tbody id="weightHistoryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Protein -->
+        <div class="card">
+          <div class="card-head wrap">
+            <div>
+              <h3 style="font-size:16px; font-weight:800;">🥩 Белок сегодня (цель 105 г/день)</h3>
+              <p class="muted" style="font-size:11.5px;">Синхронизирован с кольцом «Белок» на Главной</p>
+            </div>
+            <span id="proteinBadge" class="badge b-ok">0 / 105 г</span>
+          </div>
+          <div style="height:10px; border-radius:999px; background:var(--sub); overflow:hidden; margin-bottom:12px;">
+            <div id="proteinBar" style="height:100%; width:0%; background:linear-gradient(90deg, #10b981, #38bdf8); border-radius:999px; transition:width 0.25s ease;"></div>
+          </div>
+          <div class="between wrap" style="gap:10px;">
+            <div class="row wrap">
+              <button class="btn-ghost" onclick="addProtein(-10)">−10 г</button>
+              <button class="btn-ghost" onclick="addProtein(10)">+10 г</button>
+              <button class="btn-ghost" onclick="addProtein(20)">+20 г</button>
+              <button class="btn-primary" onclick="addProtein(30)">+30 г</button>
+              <button class="btn-ghost" onclick="setProtein(0)">Сброс</button>
+            </div>
+            <div class="row">
+              <span class="muted" style="font-size:12px;">Точное значение (г):</span>
+              <input id="proteinInp" class="num-inp" type="number" min="0" max="250" step="1" value="0" onchange="setProtein(this.value)" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Progress Photos -->
+        <div class="card">
+          <div class="card-head wrap">
+            <div>
+              <h3 style="font-size:16px; font-weight:800;">📸 Фото прогресса (Было / В процессе / Стало)</h3>
+              <p class="muted" style="font-size:11.5px;">Сжатие через canvas в localStorage • Клик открывает фото крупно</p>
+            </div>
+            <div class="row wrap">
+              <select id="progStage" class="input">
+                <option value="Было">Было</option>
+                <option value="В процессе">В процессе</option>
+                <option value="Стало">Стало</option>
+              </select>
+              <input id="progDate" class="input" style="width:102px;" placeholder="Дата" />
+              <input id="progWeight" class="input" style="width:92px;" placeholder="Вес (кг)" />
+              <label class="btn-primary" style="cursor:pointer;">
+                📷 Загрузить
+                <input type="file" accept="image/*" multiple onchange="uploadProgPhotos(event)" style="display:none;" />
+              </label>
+            </div>
+          </div>
+          <div id="progPhotosGrid" class="photo-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 5: КАРТА ЖЕЛАНИЙ
+         ====================================================================== -->
+    <section id="tab-vision" class="tab-panel">
+      <div class="stack">
+        <div class="sub-box" style="font-size:12px;">
+          <strong>Трёхуровневая загрузка фото:</strong> 1) твоё загруженное фото из <code>localStorage</code> →
+          2) локальные файлы рядом с <code>index.html</code> (<code>sequoia.jpg</code>, <code>yellowstone.jpg</code>, <code>geyser.jpg</code>, <code>lincoln.jpg</code>, <code>visa.jpg</code>) →
+          3) атмосферная карточка с кнопкой <strong>«📷 Загрузить фото»</strong>, если файла ещё нет.
+        </div>
+        <div id="visionGrid" class="grid-vision"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- WHEEL OF LIFE MODAL -->
+  <div id="wheelModal" class="modal-bg" onclick="if(event.target===this) closeModal('wheelModal')">
+    <div class="modal-box">
+      <div class="card-head">
+        <h3 style="font-size:17px; font-weight:800;">⚙️ Колесо жизни: шаги и база</h3>
+        <button class="btn-ghost" onclick="closeModal('wheelModal')" style="padding:4px 9px;">✕</button>
+      </div>
+      <p class="muted" style="font-size:12px; margin-bottom:12px;">
+        Отмечай шаги, редактируй (✎), удаляй (🗑) или добавляй свои цели — на Главной останется только чистая диаграмма.
+      </p>
+      <div id="wheelModalBody" class="stack" style="gap:10px;"></div>
+      <div style="text-align:right; margin-top:14px;">
+        <button class="btn-primary" onclick="closeModal('wheelModal')">Готово</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- QUICK WEIGHT EDIT MODAL (NO prompt()/alert()) -->
+  <div id="weightModal" class="modal-bg" onclick="if(event.target===this) closeModal('weightModal')">
+    <div class="modal-box" style="max-width:340px;">
+      <div class="card-head">
+        <h3 style="font-size:16px; font-weight:800;">⚖️ Обновить вес</h3>
+        <button class="btn-ghost" onclick="closeModal('weightModal')" style="padding:4px 9px;">✕</button>
+      </div>
+      <div class="stack" style="gap:10px;">
+        <input id="quickWeightInp" class="input" type="number" step="0.1" min="40" max="150" placeholder="Например, 62.0"
+          onkeydown="if(event.key==='Enter') saveQuickWeight();" />
+        <button class="btn-primary" onclick="saveQuickWeight()">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- QUICK STEPS EDIT MODAL -->
+  <div id="stepsModal" class="modal-bg" onclick="if(event.target===this) closeModal('stepsModal')">
+    <div class="modal-box" style="max-width:340px;">
+      <div class="card-head">
+        <h3 style="font-size:16px; font-weight:800;">👟 Обновить шаги</h3>
+        <button class="btn-ghost" onclick="closeModal('stepsModal')" style="padding:4px 9px;">✕</button>
+      </div>
+      <div class="stack" style="gap:10px;">
+        <input id="quickStepsInp" class="input" type="text" inputmode="numeric" placeholder="Например, 6 420"
+          onkeydown="if(event.key==='Enter') saveStepsModal();" />
+        <button class="btn-primary" onclick="saveStepsModal()">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GOAL ADD / EDIT MODAL -->
+  <div id="goalModal" class="modal-bg" onclick="if(event.target===this) closeModal('goalModal')">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="card-head">
+        <h3 id="goalModalTitle" style="font-size:16px; font-weight:800;">🎯 Новая цель</h3>
+        <button class="btn-ghost" onclick="closeModal('goalModal')" style="padding:4px 9px;">✕</button>
+      </div>
+      <div class="stack" style="gap:10px;">
+        <div class="stack" style="gap:4px;">
+          <label class="muted" style="font-size:11px; font-weight:700;">Название цели</label>
+          <input id="gTitleInp" class="input" type="text" placeholder="Например, Курс по английскому" />
+        </div>
+        <div class="stack" style="gap:4px;">
+          <label class="muted" style="font-size:11px; font-weight:700;">Подпись / категория</label>
+          <input id="gSubInp" class="input" type="text" placeholder="Например, Личностный рост" />
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="stack" style="gap:4px;">
+            <label class="muted" style="font-size:11px; font-weight:700;">Формат</label>
+            <select id="gTypeInp" class="input" onchange="onGoalTypeChange()">
+              <option value="pct">Проценты (%)</option>
+              <option value="rub">Сумма (₽)</option>
+            </select>
+          </div>
+          <div class="stack" style="gap:4px;">
+            <label class="muted" style="font-size:11px; font-weight:700;">Цвет</label>
+            <select id="gColorInp" class="input">
+              <option value="#a855f7">Фиолетовый</option>
+              <option value="#10b981">Зелёный</option>
+              <option value="#38bdf8">Голубой</option>
+              <option value="#ec4899">Розовый</option>
+              <option value="#f59e0b">Янтарный</option>
+              <option value="#f43f5e">Коралловый</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="stack" style="gap:4px;">
+            <label class="muted" style="font-size:11px; font-weight:700;">Текущее значение</label>
+            <input id="gCurInp" class="input" type="number" min="0" step="1" value="0" />
+          </div>
+          <div class="stack" style="gap:4px;">
+            <label class="muted" style="font-size:11px; font-weight:700;">Цель</label>
+            <input id="gTgtInp" class="input" type="number" min="1" step="1" value="100" />
+          </div>
+        </div>
+        <div class="row" style="justify-content:flex-end; margin-top:4px;">
+          <button class="btn-ghost" onclick="closeModal('goalModal')">Отмена</button>
+          <button class="btn-primary" onclick="saveGoalModal()">Сохранить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIGHTBOX MODAL -->
+  <div id="lightboxModal" class="modal-bg" onclick="if(event.target===this) closeModal('lightboxModal')">
+    <div class="modal-box" style="max-width:680px;">
+      <div class="card-head">
+        <strong id="lbCaption">Фото</strong>
+        <button class="btn-ghost" onclick="closeModal('lightboxModal')" style="padding:4px 9px;">✕</button>
+      </div>
+      <img id="lbImg" src="" alt="Прогресс" style="width:100%; max-height:74vh; object-fit:contain; border-radius:12px;" />
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    /* ==========================================================================
+       CONSTANTS & DEFAULTS
+       ========================================================================== */
+    const STORAGE_KEY = 'natali_lifehub_2027_final_v1';
+
+    const DREAMS = [
+      { id: 'sequoia',     title: 'Секвойя',            subtitle: 'Sequoia National Park, США', file: 'sequoia.jpg',     icon: '🌲', gradient: 'linear-gradient(135deg, #064e3b 0%, #0f766e 48%, #1e1b4b 100%)' },
+      { id: 'yellowstone', title: 'Йеллоустоун',        subtitle: 'Термальные источники, США',  file: 'yellowstone.jpg', icon: '🌋', gradient: 'linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 44%, #f59e0b 100%)' },
+      { id: 'geyser',      title: 'Гейзер',             subtitle: 'Old Faithful, Йеллоустоун',  file: 'geyser.jpg',      icon: '💦', gradient: 'linear-gradient(135deg, #312e81 0%, #0284c7 52%, #38bdf8 100%)' },
+      { id: 'lincoln',     title: 'Мемориал Линкольна', subtitle: 'Вашингтон, округ Колумбия',  file: 'lincoln.jpg',     icon: '🏛️', gradient: 'linear-gradient(135deg, #4c1d95 0%, #7c3aed 48%, #f59e0b 100%)' },
+      { id: 'visa',        title: 'Виза США B1/B2',     subtitle: 'Одобрено • Вперёд к мечте',  file: 'visa.jpg',        icon: '🛂', gradient: 'linear-gradient(135deg, #831843 0%, #9333ea 52%, #2563eb 100%)' }
+    ];
+
+    const LOANS = [
+      { id: 'loan1', name: 'Кредит 1',  rate: '0%', apr: 0, start: 0, basePay: 0, r: 78, x: 162, y: 128, color: '#f43f5e' },
+      { id: 'loan2', name: 'Кредит 2',  rate: '0%', apr: 0, start: 0, basePay: 0, r: 68, x: 382, y: 132, color: '#38bdf8' },
+      { id: 'loan3', name: 'Кредит 3',  rate: '0%', apr: 0, start: 0, basePay: 0, r: 60, x: 274, y: 146, color: '#a855f7' },
+      { id: 'loan4', name: 'Рассрочка', rate: '0%', apr: 0, start: 0, basePay: 0, r: 30, x: 222, y: 204, color: '#10b981' }
+    ];
+
+    const DEFAULT_HABITS = [
+      { id: 1, text: 'Тренер (1 раз/нед)', done: false },
+      { id: 2, text: 'Бассейн', done: false },
+      { id: 3, text: 'Аппаратный уход лица (1 раз/нед)', done: false },
+      { id: 4, text: 'Вести бюджет', done: false },
+      { id: 5, text: '1 650 ккал • Белок 105 г', done: false },
+      { id: 6, text: '2 л воды', done: true }
+    ];
+
+    const DEFAULT_STATE = {
+      theme: 'dark',
+      dailyLogs: {},
+      loans: null,
+      avalancheMilestones: {},
+      weightStart: 0,
+      wheel: [
+        { key: 'health',   label: 'Здоровье и тело',        short: 'Здоровье',     color: '#10b981', base: 5, was: 5, steps: [] },
+        { key: 'money',    label: 'Деньги',                 short: 'Деньги',       color: '#f59e0b', base: 5, was: 5, steps: [] },
+        { key: 'travel',   label: 'Путешествия',            short: 'Путешествия',  color: '#38bdf8', base: 5, was: 5, steps: [] },
+        { key: 'creative', label: 'Творчество и блог',      short: 'Творчество',   color: '#ec4899', base: 5, was: 5, steps: [] },
+        { key: 'love',     label: 'Личная жизнь и общение', short: 'Личная жизнь', color: '#f43f5e', base: 5, was: 5, steps: [] },
+        { key: 'growth',   label: 'Личностный рост',        short: 'Рост',         color: '#a855f7', base: 5, was: 5, steps: [] }
+      ],
+      paidThroughIdx: -1,
+      cashNow: { cards: 0, usdCash: 0, usdCard: 0 },
+      gameBase: 0,
+      gameShowAll: true,
+      gameMonths: [
+        { m: 'Сен 26', plan: 0, d15: 0, d30: 0 },
+        { m: 'Окт 26', plan: 0, d15: 0, d30: 0 },
+        { m: 'Ноя 26', plan: 0, d15: 0, d30: 0 },
+        { m: 'Дек 26', plan: 0, d15: 0, d30: 0 },
+        { m: 'Янв 27', plan: 0, d15: 0, d30: 0 },
+        { m: 'Фев 27', plan: 0, d15: 0, d30: 0 },
+        { m: 'Мар 27', plan: 0, d15: 0, d30: 0 },
+        { m: 'Апр 27', plan: 0, d15: 0, d30: 0 },
+        { m: 'Май 27', plan: 0, d15: 0, d30: 0 },
+        { m: 'Июн 27', plan: 0, d15: 0, d30: 0 },
+        { m: 'Июл 27', plan: 0, d15: 0, d30: 0 },
+        { m: 'Авг 27', plan: 0, d15: 0, d30: 0 }
+      ],
+      ledgerMonthIdx: 3,
+      ledgerByMonth: {},
+      ledger: [
+        { id: 'l1', grp: 'Доходы',       name: 'Зарплата и премия',       plan: 0, fact: 0, inc: true },
+        { id: 'l2', grp: 'Доходы',       name: 'Дополнительный доход',    plan: 0, fact: 0, inc: true },
+        { id: 'l3', grp: 'Обязательные', name: 'Кредиты',                 plan: 0, fact: 0, inc: false },
+        { id: 'l4', grp: 'Обязательные', name: 'Жильё и коммуналка',      plan: 0, fact: 0, inc: false },
+        { id: 'l5', grp: 'Базовые',      name: 'Продукты и быт',          plan: 0, fact: 0, inc: false },
+        { id: 'l6', grp: 'Базовые',      name: 'Красота и уход',          plan: 0, fact: 0, inc: false },
+        { id: 'l7', grp: 'Управляемые',  name: 'Кафе и рестораны',        plan: 0, fact: 0, inc: false },
+        { id: 'l8', grp: 'Управляемые',  name: 'Одежда и прочее',         plan: 0, fact: 0, inc: false }
+      ],
+      goals: [],
+      weights: [],
+      progPhotos: [],
+      dreamPhotos: {}
+    };
+
+    /* ==========================================================================
+       DATE & STORAGE HELPERS
+       ========================================================================== */
+    function toDateKey(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+    function parseDateKey(key) {
+      const parts = String(key || '').split('-').map(Number);
+      if (parts.length !== 3 || !parts[0]) return new Date();
+      return new Date(parts[0], parts[1] - 1, parts[2]);
+    }
+    function getTodayKey() { return toDateKey(new Date()); }
+
+    function syncLoansFromState(st) {
+      if (!st || !Array.isArray(st.loans) || !st.loans.length) return;
+      st.loans.forEach(function (src, idx) {
+        const target = LOANS.find(function (l) { return l.id === src.id; }) || LOANS[idx];
+        if (!target || !src) return;
+        if (typeof src.name === 'string' && src.name) target.name = src.name;
+        if (typeof src.rate === 'string') target.rate = src.rate;
+        if (typeof src.apr === 'number' && isFinite(src.apr)) target.apr = src.apr;
+        if (typeof src.start === 'number' && isFinite(src.start)) target.start = src.start;
+        if (typeof src.basePay === 'number' && isFinite(src.basePay)) target.basePay = src.basePay;
+      });
+    }
+
+    function loadState() {
+      let st = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          st = Object.assign(st, parsed);
+        }
+        if (!st.dailyLogs || typeof st.dailyLogs !== 'object') st.dailyLogs = {};
+        if (!st.dreamPhotos || typeof st.dreamPhotos !== 'object') st.dreamPhotos = {};
+        if (!Array.isArray(st.weights)) st.weights = [];
+        if (!Array.isArray(st.wheel) || !st.wheel.length) st.wheel = JSON.parse(JSON.stringify(DEFAULT_STATE.wheel));
+        if (!st.cashNow || typeof st.cashNow !== 'object') st.cashNow = { cards: 0, usdCash: 0, usdCard: 0 };
+        if (typeof st.cashNow.usdCash !== 'number') st.cashNow.usdCash = 0;
+        if (typeof st.cashNow.usdCard !== 'number') st.cashNow.usdCard = 0;
+        if (!Array.isArray(st.goals)) st.goals = [];
+        if (!Array.isArray(st.progPhotos)) st.progPhotos = [];
+        syncLoansFromState(st);
+
+        // Auto-migrate previously uploaded dream photos from older storage keys
+        if (Object.keys(st.dreamPhotos).length === 0) {
+          const legacyKeys = ['natali_lifehub_2027_clean_v1', 'natali_lifehub_2027_v1'];
+          const legacyMap = { w1: 'sequoia', w2: 'yellowstone', w3: 'geyser', w4: 'lincoln', w5: 'visa' };
+          for (let i = 0; i < legacyKeys.length; i++) {
+            try {
+              const lr = localStorage.getItem(legacyKeys[i]);
+              if (!lr) continue;
+              const ld = JSON.parse(lr);
+              const srcObj = ld.dreamPhotos || ld.dreamImages;
+              if (srcObj && typeof srcObj === 'object') {
+                Object.keys(srcObj).forEach(function (k) {
+                  const mapped = legacyMap[k] || k;
+                  if (srcObj[k] && !st.dreamPhotos[mapped]) st.dreamPhotos[mapped] = srcObj[k];
+                });
+              }
+              if (Array.isArray(ld.wishlist)) {
+                ld.wishlist.forEach(function (w) {
+                  const mapped = legacyMap[w.id] || w.id;
+                  if (w.custom && !st.dreamPhotos[mapped]) st.dreamPhotos[mapped] = w.custom;
+                });
+              }
+            } catch (e) {}
+          }
+          if (Object.keys(st.dreamPhotos).length > 0) {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } catch (e) {}
+          }
+        }
+      } catch (err) {
+        console.error('loadState:', err);
+      }
+      return st;
+    }
+
+    let state = loadState();
+    let activeDateKey = getTodayKey();
+    let slideIdx = 0;
+    let sleepEditKey = null;
+    let wheelEditKey = null;
+    let showUndoneOnly = false;
+    const LEDGER_MONTHS = [
+      { key: '2026-09', label: 'Сен 2026' },
+      { key: '2026-10', label: 'Окт 2026' },
+      { key: '2026-11', label: 'Ноя 2026' },
+      { key: '2026-12', label: 'Дек 2026' },
+      { key: '2027-01', label: 'Янв 2027' },
+      { key: '2027-02', label: 'Фев 2027' },
+      { key: '2027-03', label: 'Мар 2027' },
+      { key: '2027-04', label: 'Апр 2027' },
+      { key: '2027-05', label: 'Май 2027' },
+      { key: '2027-06', label: 'Июн 2027' },
+      { key: '2027-07', label: 'Июл 2027' },
+      { key: '2027-08', label: 'Авг 2027' },
+      { key: '2027-09', label: 'Сен 2027' }
+    ];
+    if (typeof state.ledgerMonthIdx !== 'number') state.ledgerMonthIdx = 3;
+    if (!state.ledgerByMonth || typeof state.ledgerByMonth !== 'object') state.ledgerByMonth = {};
+    if (!state.ledgerByMonth['2026-12'] && Array.isArray(state.ledger)) {
+      state.ledgerByMonth['2026-12'] = JSON.parse(JSON.stringify(state.ledger));
+    }
+    if (!Array.isArray(state.gameMonths) || state.gameMonths.length !== 12 || typeof state.gameMonths[0].plan !== 'number') {
+      state.gameMonths = JSON.parse(JSON.stringify(DEFAULT_STATE.gameMonths));
+    }
+
+    function getDayLog(k) {
+      if (!state.dailyLogs || typeof state.dailyLogs !== 'object') state.dailyLogs = {};
+      if (!state.dailyLogs[k]) {
+        state.dailyLogs[k] = {
+          sleepTicks: 24,
+          sleepDuration: '7ч 25м',
+          sleepDeepRem: '2ч 50м',
+          sleepHrv: '48 / 58',
+          protein: 0,
+          calories: 0,
+          water: 5,
+          steps: 0,
+          energy: 80,
+          energyCols: [4, 5, 5, 4, 6, 5, 4, 5, 6, 4],
+          habits: DEFAULT_HABITS.map(function (h) { return { id: h.id, text: h.text, done: h.done }; }),
+          insight: ''
+        };
+      }
+      const log = state.dailyLogs[k];
+      if (!Array.isArray(log.habits)) log.habits = DEFAULT_HABITS.map(function (h) { return { id: h.id, text: h.text, done: false }; });
+      if (!Array.isArray(log.energyCols) || log.energyCols.length !== 10) log.energyCols = [4, 5, 5, 4, 6, 5, 4, 5, 6, 4];
+      return log;
+    }
+
+    const _saveListeners = [];
+    const _dateListeners = [];
+
+    function save() {
+      try {
+        state.loans = LOANS.map(function (l) { return Object.assign({}, l); });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        if (!window._suppressSyncSave) {
+          _saveListeners.forEach(function (fn) { try { fn(state); } catch (e) {} });
+        }
+      }
+      catch (err) { showToast('Не удалось сохранить данные'); }
+    }
+
+    const fmt = function (n) { return Math.round(Number(n) || 0).toLocaleString('ru-RU'); };
+    const fmtDec = function (n) {
+      const num = Number(n) || 0;
+      const hasDec = Math.abs(num - Math.round(num)) > 0.001;
+      return num.toLocaleString('ru-RU', hasDec ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 });
+    };
+    const parseNumInput = function (s) {
+      const cleaned = String(s || '').replace(/\s+/g, '').replace(/\u00a0/g, '').replace(',', '.');
+      const v = parseFloat(cleaned);
+      return isFinite(v) && v >= 0 ? v : 0;
+    };
+    const esc = function (s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+    }
+
+    function openModal(id) {
+      const m = document.getElementById(id);
+      if (m) m.classList.add('open');
+      if (id === 'wheelModal') renderWheelModal();
+    }
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      if (m) m.classList.remove('open');
+    }
+
+    function switchTab(id) {
+      document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.remove('active'); });
+      document.querySelectorAll('.pill-btn').forEach(function (b) { b.classList.remove('active'); });
+      const panel = document.getElementById('tab-' + id);
+      const btn = document.getElementById('nav-' + id);
+      if (panel) panel.classList.add('active');
+      if (btn) btn.classList.add('active');
+      renderAll();
+    }
+
+    function applyTheme() {
+      document.documentElement.setAttribute('data-theme', state.theme || 'dark');
+      const btn = document.getElementById('themeBtn');
+      if (btn) btn.textContent = state.theme === 'dark' ? '🌙' : '☀️';
+    }
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      save();
+      applyTheme();
+      renderAll();
+    }
+
+    /* ==========================================================================
+       HEADER: GREETING & DAY SWITCHER
+       ========================================================================== */
+    function formatDayLabel(key) {
+      const today = parseDateKey(getTodayKey());
+      const target = parseDateKey(key);
+      const diff = Math.round((today - target) / 86400000);
+      const shortDate = target.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
+      if (diff === 0) return 'Сегодня • ' + shortDate;
+      if (diff === 1) return 'Вчера • ' + shortDate;
+      if (diff === 2) return 'Позавчера • ' + shortDate;
+      const wd = target.toLocaleDateString('ru-RU', { weekday: 'short' }).replace('.', '');
+      return wd.charAt(0).toUpperCase() + wd.slice(1) + ', ' + shortDate;
+    }
+
+    function renderGreeting() {
+      try {
+        const now = new Date();
+        const h = now.getHours();
+        let text = 'Доброй ночи, Натали 🌌';
+        if (h >= 5 && h < 12) text = 'Доброе утро, Натали ☀️';
+        else if (h >= 12 && h < 18) text = 'Добрый день, Натали ✨';
+        else if (h >= 18 && h < 23) text = 'Добрый вечер, Натали 🌙';
+
+        const titleEl = document.getElementById('greetingTitle');
+        if (titleEl) titleEl.textContent = text;
+
+        const tk = getTodayKey();
+        const isToday = activeDateKey === tk;
+        const lbl = document.getElementById('dayLabelText');
+        const picker = document.getElementById('dayPickerInp');
+        const nextBtn = document.getElementById('dayNextBtn');
+        const goBtn = document.getElementById('goTodayBtn');
+        const arch = document.getElementById('archiveBadge');
+
+        if (lbl) lbl.textContent = formatDayLabel(activeDateKey);
+        if (picker) { picker.value = activeDateKey; picker.max = tk; }
+        if (nextBtn) nextBtn.disabled = isToday;
+        if (goBtn) goBtn.style.display = isToday ? 'none' : 'inline-flex';
+        if (arch) arch.style.display = isToday ? 'none' : 'inline-flex';
+      } catch (err) { console.error('renderGreeting:', err); }
+    }
+
+    function openDatePicker() {
+      const inp = document.getElementById('dayPickerInp');
+      if (!inp) return;
+      if (typeof inp.showPicker === 'function') inp.showPicker();
+      else inp.click();
+    }
+    function shiftDay(delta) {
+      const d = parseDateKey(activeDateKey);
+      d.setDate(d.getDate() + delta);
+      const nk = toDateKey(d);
+      if (nk > getTodayKey()) return;
+      activeDateKey = nk;
+      renderAll();
+      _dateListeners.forEach(function (fn) { try { fn(activeDateKey); } catch (e) {} });
+    }
+    function selectDay(val) {
+      if (!val) return;
+      const tk = getTodayKey();
+      activeDateKey = val > tk ? tk : val;
+      renderAll();
+      _dateListeners.forEach(function (fn) { try { fn(activeDateKey); } catch (e) {} });
+    }
+    function goToday() {
+      activeDateKey = getTodayKey();
+      renderAll();
+      _dateListeners.forEach(function (fn) { try { fn(activeDateKey); } catch (e) {} });
+    }
+
+    /* ==========================================================================
+       1.1 SLEEP 180° + FIRESTORE/OURA HOOK
+       ========================================================================== */
+    window.applySleepSnapshot = function (data) {
+      try {
+        if (!data || typeof data !== 'object') return;
+        const log = getDayLog(activeDateKey);
+        if (typeof data.score === 'number' && isFinite(data.score)) {
+          log.sleepTicks = Math.max(0, Math.min(41, Math.round((data.score / 100) * 41)));
+        }
+        if (typeof data.duration === 'string' && data.duration.trim()) log.sleepDuration = data.duration.trim();
+        if (typeof data.deepRem === 'string' && data.deepRem.trim()) log.sleepDeepRem = data.deepRem.trim();
+        if (typeof data.hrvHr === 'string' && data.hrvHr.trim()) log.sleepHrv = data.hrvHr.trim();
+        save();
+        renderSleep();
+      } catch (err) { console.error('applySleepSnapshot:', err); }
+    };
+
+    function renderSleep() {
+      try {
+        const log = getDayLog(activeDateKey);
+        const count = Math.max(0, Math.min(41, Number(log.sleepTicks) || 0));
+        const pct = Math.round((count / 41) * 100);
+        const badge = document.getElementById('sleepBadge');
+        if (badge) {
+          badge.textContent = count + ' / 41';
+          badge.className = 'badge ' + (pct >= 65 ? 'b-ok' : pct >= 40 ? 'b-wait' : 'b-warn');
+        }
+        const svg = document.getElementById('sleepSvg');
+        if (svg) {
+          const cx = 160, cy = 148, rIn = 82, rOut = 112;
+          const emptyCol = state.theme === 'light' ? 'rgba(34,28,22,0.14)' : 'rgba(255,255,255,0.12)';
+          let html = '';
+          for (let i = 1; i <= 41; i++) {
+            const a = Math.PI + ((i - 1) / 40) * Math.PI;
+            const on = i <= count;
+            const col = i <= 18 ? '#38bdf8' : i <= 30 ? '#a855f7' : '#10b981';
+            const x1 = cx + Math.cos(a) * rIn, y1 = cy + Math.sin(a) * rIn;
+            const x2 = cx + Math.cos(a) * rOut, y2 = cy + Math.sin(a) * rOut;
+            html += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" ' +
+                    'stroke="' + (on ? col : emptyCol) + '" stroke-width="' + (on ? 4.4 : 3) + '" stroke-linecap="round" ' +
+                    'style="cursor:pointer;" onclick="setSleepSeg(' + i + ')" />';
+          }
+          html += '<text x="' + cx + '" y="' + (cy - 18) + '" text-anchor="middle" fill="var(--text)" font-size="34" font-weight="800">' + pct + '%</text>';
+          html += '<text x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">' + count + ' / 41 делений</text>';
+          svg.innerHTML = html;
+        }
+        renderSleepMetrics();
+      } catch (err) { console.error('renderSleep:', err); }
+    }
+
+    function renderSleepMetrics() {
+      try {
+        const row = document.getElementById('sleepMetricsRow');
+        if (!row) return;
+        const log = getDayLog(activeDateKey);
+        const items = [
+          { key: 'sleepDuration', label: 'Длительность',   col: 'var(--cyan)' },
+          { key: 'sleepDeepRem',  label: 'Глубокий + REM', col: 'var(--violet)' },
+          { key: 'sleepHrv',      label: 'HRV / пульс',    col: 'var(--emerald)' }
+        ];
+        row.innerHTML = items.map(function (it) {
+          const val = log[it.key] || '—';
+          if (sleepEditKey === it.key) {
+            return '<div class="sub-box" style="padding:5px 6px; border-color:var(--violet); display:flex; flex-direction:column; gap:3px;">' +
+                   '<span class="muted" style="font-size:9px; font-weight:700; text-align:center;">' + it.label + '</span>' +
+                   '<input id="sleepInp_' + it.key + '" class="input" type="text" value="' + esc(val) + '" ' +
+                   'style="width:100%; padding:2px 5px; font-size:11px; text-align:center;" ' +
+                   'onkeydown="if(event.key===\'Enter\') saveSleepMetric(\'' + it.key + '\'); if(event.key===\'Escape\') cancelSleepEdit();" ' +
+                   'onblur="saveSleepMetric(\'' + it.key + '\')" /></div>';
+          }
+          return '<button class="sleep-metric-btn" onclick="editSleepMetric(\'' + it.key + '\')" title="Кликни, чтобы изменить">' +
+                 '<span class="muted" style="font-size:9px; font-weight:700;">' + it.label + '</span>' +
+                 '<strong style="font-size:11.5px; color:' + it.col + ';">' + esc(val) + '</strong></button>';
+        }).join('');
+      } catch (err) { console.error('renderSleepMetrics:', err); }
+    }
+    function editSleepMetric(key) {
+      sleepEditKey = key;
+      renderSleepMetrics();
+      const inp = document.getElementById('sleepInp_' + key);
+      if (inp) { inp.focus(); inp.select(); }
+    }
+    function cancelSleepEdit() { sleepEditKey = null; renderSleepMetrics(); }
+    function saveSleepMetric(key) {
+      if (sleepEditKey !== key) return;
+      const inp = document.getElementById('sleepInp_' + key);
+      const val = inp ? inp.value.trim() : '';
+      if (val) getDayLog(activeDateKey)[key] = val;
+      sleepEditKey = null;
+      save();
+      renderSleepMetrics();
+    }
+    function setSleepSeg(n) { getDayLog(activeDateKey).sleepTicks = n; save(); renderSleep(); }
+    function stepSleep(d) {
+      const log = getDayLog(activeDateKey);
+      log.sleepTicks = Math.max(0, Math.min(41, (Number(log.sleepTicks) || 0) + d));
+      save();
+      renderSleep();
+    }
+    function resetSleep() { getDayLog(activeDateKey).sleepTicks = 0; save(); renderSleep(); }
+
+    /* ==========================================================================
+       1.2 WHEEL OF LIFE 2027 (PURE RADAR + MODAL CRUD)
+       ========================================================================== */
+    function getWheelScore(w) {
+      const bonus = (w.steps || []).reduce(function (s, st) { return s + (st.d ? (Number(st.p) || 0) : 0); }, 0);
+      const raw = Math.min(10, Math.max(1, (Number(w.base) || 0) + bonus));
+      return Math.round(raw * 2) / 2;
+    }
+
+    function renderWheel() {
+      try {
+        const svg = document.getElementById('wheelSvg');
+        if (!svg) return;
+        const cx = 190, cy = 150, rIn = 26, rMax = 96, lblR = 130;
+        const n = state.wheel.length, step = (Math.PI * 2) / n, gap = 0.09;
+        const sliceGap = 1.6;
+        const sliceStep = (rMax - rIn) / 10;
+        const grd = state.theme === 'light' ? 'rgba(34,28,22,0.16)' : 'rgba(255,255,255,0.14)';
+        const txt = state.theme === 'light' ? '#3d342d' : '#d8cef7';
+        const emptyStroke = state.theme === 'light' ? 'rgba(34,28,22,0.32)' : 'rgba(255,255,255,0.32)';
+        const emptyFill = state.theme === 'light' ? 'rgba(34,28,22,0.025)' : 'rgba(255,255,255,0.025)';
+        const scores = state.wheel.map(getWheelScore);
+        const avg = (scores.reduce(function (a, b) { return a + b; }, 0) / n).toFixed(1);
+
+        let html = '';
+        state.wheel.forEach(function (w, i) {
+          const sa = -Math.PI / 2 + i * step + gap / 2;
+          const ea = -Math.PI / 2 + (i + 1) * step - gap / 2;
+          const ma = (sa + ea) / 2;
+          const sc = scores[i];
+
+          for (let lv = 1; lv <= 10; lv++) {
+            const r0 = rIn + (lv - 1) * sliceStep + (sliceGap / 2);
+            const r1 = rIn + lv * sliceStep - (sliceGap / 2);
+            const d = 'M ' + (cx + Math.cos(sa) * r0).toFixed(1) + ' ' + (cy + Math.sin(sa) * r0).toFixed(1) +
+                      ' L ' + (cx + Math.cos(sa) * r1).toFixed(1) + ' ' + (cy + Math.sin(sa) * r1).toFixed(1) +
+                      ' A ' + r1.toFixed(1) + ' ' + r1.toFixed(1) + ' 0 0 1 ' + (cx + Math.cos(ea) * r1).toFixed(1) + ' ' + (cy + Math.sin(ea) * r1).toFixed(1) +
+                      ' L ' + (cx + Math.cos(ea) * r0).toFixed(1) + ' ' + (cy + Math.sin(ea) * r0).toFixed(1) +
+                      ' A ' + r0.toFixed(1) + ' ' + r0.toFixed(1) + ' 0 0 0 ' + (cx + Math.cos(sa) * r0).toFixed(1) + ' ' + (cy + Math.sin(sa) * r0).toFixed(1) + ' Z';
+
+            if (lv <= Math.floor(sc)) {
+              html += '<path d="' + d + '" fill="' + w.color + '" fill-opacity="0.72" stroke="' + w.color + '" stroke-width="0.9" />';
+            } else if (lv === Math.ceil(sc) && (sc % 1) !== 0) {
+              html += '<path d="' + d + '" fill="' + w.color + '" fill-opacity="0.32" stroke="' + w.color + '" stroke-width="1.0" stroke-dasharray="3 2" />';
+            } else {
+              html += '<path d="' + d + '" fill="' + emptyFill + '" stroke="' + emptyStroke + '" stroke-width="0.9" stroke-dasharray="3 2" />';
+            }
+          }
+
+          const lx = cx + Math.cos(ma) * lblR;
+          const ly = cy + Math.sin(ma) * (lblR - 6);
+          html += '<text x="' + lx.toFixed(1) + '" y="' + (ly - 2).toFixed(1) + '" text-anchor="middle" fill="' + txt + '" font-size="10.5" font-weight="700">' + w.short + '</text>';
+          html += '<text x="' + lx.toFixed(1) + '" y="' + (ly + 11).toFixed(1) + '" text-anchor="middle" fill="' + w.color + '" font-size="11" font-weight="800">' + sc + '/10</text>';
+        });
+        html += '<circle cx="' + cx + '" cy="' + cy + '" r="' + rIn + '" fill="var(--card-solid)" stroke="' + grd + '" stroke-width="1.5" />';
+        html += '<text x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="800">' + avg + '</text>';
+        svg.innerHTML = html;
+      } catch (err) { console.error('renderWheel:', err); }
+    }
+
+    function renderWheelModal() {
+      try {
+        const box = document.getElementById('wheelModalBody');
+        if (!box) return;
+        box.innerHTML = state.wheel.map(function (w, i) {
+          const stepsHtml = w.steps.map(function (s, j) {
+            if (wheelEditKey === i + '-' + j) {
+              return '<div class="row wrap" style="gap:6px; padding:4px 0;">' +
+                     '<input id="wEditTxt_' + i + '_' + j + '" class="input" type="text" value="' + esc(s.t) + '" style="flex:1; min-width:150px; padding:5px 8px;" />' +
+                     '<input id="wEditPts_' + i + '_' + j + '" class="num-inp" type="number" step="0.5" min="0.5" max="5" value="' + s.p + '" style="width:64px;" />' +
+                     '<button class="btn-primary" onclick="saveWheelStep(' + i + ',' + j + ')" style="padding:5px 9px; font-size:11px;">✓</button>' +
+                     '<button class="btn-ghost" onclick="wheelEditKey=null; renderWheelModal();" style="padding:5px 9px; font-size:11px;">✕</button></div>';
+            }
+            return '<div class="between" style="gap:6px; padding:2px 0;">' +
+                   '<button onclick="toggleWheelStep(' + i + ',' + j + ')" style="background:none; border:none; color:var(--text); display:flex; align-items:center; gap:8px; font-size:12px; padding:0; text-align:left; flex:1; min-width:0;">' +
+                   '<span class="chk ' + (s.d ? 'on' : '') + '">' + (s.d ? '✓' : '') + '</span>' +
+                   '<span style="' + (s.d ? 'color:var(--emerald); font-weight:600;' : '') + '"><b style="color:' + w.color + ';">[+' + s.p + ']</b> ' + esc(s.t) + '</span></button>' +
+                   '<div class="row" style="gap:4px; flex-shrink:0;">' +
+                   '<button class="btn-ghost" onclick="startWheelEdit(' + i + ',' + j + ')" style="padding:2px 7px; font-size:11px;" title="Редактировать">✎</button>' +
+                   '<button class="btn-ghost" onclick="deleteWheelStep(' + i + ',' + j + ')" style="padding:2px 7px; font-size:11px; color:var(--rose);" title="Удалить">🗑</button></div></div>';
+          }).join('');
+
+          return '<div class="sub-box">' +
+                 '<div class="between" style="margin-bottom:6px;">' +
+                 '<strong style="font-size:13px;"><span class="dot" style="background:' + w.color + '; margin-right:6px;"></span>' + w.label + '</strong>' +
+                 '<span class="badge" style="background:' + w.color + '22; color:' + w.color + ';">' + w.was + ' → ' + getWheelScore(w) + '/10</span></div>' +
+                 '<div class="row" style="margin-bottom:8px; font-size:11.5px;">' +
+                 '<span class="muted">База (Дек 26):</span>' +
+                 '<input class="num-inp" style="width:62px;" type="number" min="1" max="10" value="' + w.base + '" onchange="setWheelBase(' + i + ', this.value)" /></div>' +
+                 '<div class="stack" style="gap:6px;">' + stepsHtml + '</div>' +
+                 '<div class="row wrap" style="gap:6px; margin-top:10px; padding-top:8px; border-top:1px solid var(--border);">' +
+                 '<input id="wNewTxt_' + i + '" class="input" type="text" placeholder="+ Добавить шаг / цель..." style="flex:1; min-width:150px; padding:6px 9px;" onkeydown="if(event.key===\'Enter\') addWheelStep(' + i + ');" />' +
+                 '<select id="wNewPts_' + i + '" class="input" style="width:68px; padding:6px 6px;">' +
+                 '<option value="0.5">+0.5</option><option value="1" selected>+1</option><option value="1.5">+1.5</option><option value="2">+2</option><option value="3">+3</option></select>' +
+                 '<button class="btn-primary" onclick="addWheelStep(' + i + ')" style="padding:6px 11px; font-size:11.5px;">Добавить</button></div></div>';
+        }).join('');
+      } catch (err) { console.error('renderWheelModal:', err); }
+    }
+    function toggleWheelStep(i, j) { state.wheel[i].steps[j].d = !state.wheel[i].steps[j].d; save(); renderWheel(); renderWheelModal(); }
+    function setWheelBase(i, v) { state.wheel[i].base = Math.max(1, Math.min(10, Number(v) || 1)); save(); renderWheel(); renderWheelModal(); }
+    function startWheelEdit(i, j) {
+      wheelEditKey = i + '-' + j;
+      renderWheelModal();
+      const inp = document.getElementById('wEditTxt_' + i + '_' + j);
+      if (inp) inp.focus();
+    }
+    function saveWheelStep(i, j) {
+      const tEl = document.getElementById('wEditTxt_' + i + '_' + j);
+      const pEl = document.getElementById('wEditPts_' + i + '_' + j);
+      const t = tEl ? tEl.value.trim() : '';
+      const p = Math.max(0.5, Math.min(5, Math.round((Number(pEl ? pEl.value : 1) || 1) * 2) / 2));
+      if (!t) { showToast('Введи название шага'); return; }
+      state.wheel[i].steps[j].t = t;
+      state.wheel[i].steps[j].p = p;
+      wheelEditKey = null;
+      save(); renderWheel(); renderWheelModal();
+      showToast('Шаг обновлён');
+    }
+    function deleteWheelStep(i, j) {
+      state.wheel[i].steps.splice(j, 1);
+      if (wheelEditKey === i + '-' + j) wheelEditKey = null;
+      save(); renderWheel(); renderWheelModal();
+      showToast('Шаг удалён');
+    }
+    function addWheelStep(i) {
+      const tEl = document.getElementById('wNewTxt_' + i);
+      const pEl = document.getElementById('wNewPts_' + i);
+      const t = tEl ? tEl.value.trim() : '';
+      const p = Math.max(0.5, Math.min(5, Number(pEl ? pEl.value : 1) || 1));
+      if (!t) { showToast('Введи название шага'); return; }
+      state.wheel[i].steps.push({ t: t, p: p, d: false });
+      save(); renderWheel(); renderWheelModal();
+      showToast('Шаг добавлен');
+    }
+
+    /* ==========================================================================
+       1.3 FINANCIAL RINGS & AVALANCHE CALC
+       ========================================================================== */
+    function computeAvalanche() {
+      const loans = LOANS.map(function (l) { return Object.assign({}, l, { bal: l.start }); });
+      const totalStart = loans.reduce(function (s, l) { return s + l.start; }, 0);
+      const totalMonthlyBudget = loans.reduce(function (s, l) { return s + l.basePay; }, 0);
+      const months = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+      const schedule = [];
+      let mi = 0, yr = 27;
+
+      for (let i = 0; i < 18; i++) {
+        const lbl = months[mi] + ' ' + yr;
+        mi++; if (mi >= 12) { mi = 0; yr++; }
+
+        const prevPerLoan = {};
+        loans.forEach(function (l) { prevPerLoan[l.id] = l.bal; });
+        const prevTotal = Math.round(loans.reduce(function (s, l) { return s + l.bal; }, 0));
+
+        loans.forEach(function (l) { if (l.bal > 0 && l.apr > 0) l.bal += l.bal * (l.apr / 12); });
+
+        let pool = 0;
+        loans.forEach(function (l) {
+          if (l.bal <= 0) pool += l.basePay;
+          else {
+            const pay = Math.min(l.bal, l.basePay);
+            l.bal -= pay;
+            if (pay < l.basePay) pool += (l.basePay - pay);
+            if (l.bal <= 1) l.bal = 0;
+          }
+        });
+
+        const byApr = loans.filter(function (l) { return l.bal > 0; }).sort(function (a, b) { return b.apr - a.apr; });
+        for (let j = 0; j < byApr.length; j++) {
+          if (pool <= 0) break;
+          const t = byApr[j];
+          const extra = Math.min(t.bal, pool);
+          t.bal -= extra;
+          pool -= extra;
+          if (t.bal <= 1) t.bal = 0;
+        }
+
+        const remTotal = Math.round(loans.reduce(function (s, l) { return s + l.bal; }, 0));
+        const mandatory = Math.round(loans.filter(function (l) { return l.bal > 0; }).reduce(function (s, l) { return s + l.basePay; }, 0));
+        const paidPct = totalStart > 0 ? Math.min(100, Math.round(((totalStart - remTotal) / totalStart) * 100)) : 0;
+        const perLoan = {};
+        loans.forEach(function (l) { perLoan[l.id] = Math.round(l.bal); });
+
+        let ms = '';
+        if (totalStart > 0) {
+          if (state.avalancheMilestones && state.avalancheMilestones[i]) {
+            ms = state.avalancheMilestones[i];
+          } else if (remTotal <= 0 && prevTotal > 0) {
+            ms = lbl + ': Финиш 0 ₽';
+          } else {
+            const closed = loans.filter(function (l) { return prevPerLoan[l.id] > 0 && l.bal <= 0; });
+            if (closed.length) ms = lbl + ': ' + closed.map(function (l) { return l.name; }).join(' и ') + ' 0 ₽';
+          }
+        }
+
+        schedule.push({ idx: i, lbl: lbl, remTotal: remTotal, paidPct: paidPct, mandatory: mandatory, freed: Math.max(0, totalMonthlyBudget - mandatory), ms: ms, perLoan: perLoan });
+      }
+      return { totalStart: totalStart, totalMonthlyBudget: totalMonthlyBudget, schedule: schedule };
+    }
+
+    function renderFinRings() {
+      try {
+        const cn = state.cashNow || { cards: 0, usdCash: 0, usdCard: 0 };
+        const cards = Number(cn.cards) || 0;
+        const usdCash = Number(cn.usdCash) || 0;
+        const usdCard = Number(cn.usdCard) || 0;
+        const usdTotal = usdCash + usdCard;
+
+        const badge = document.getElementById('cashNowBadge');
+        const totEl = document.getElementById('cashNowTotal');
+        const usdEl = document.getElementById('cashNowUsdTotal');
+        const rowsEl = document.getElementById('cashNowRows');
+
+        if (totEl) {
+          totEl.textContent = fmt(cards) + ' ₽';
+          totEl.style.color = cards > 0 ? '#10b981' : 'var(--muted)';
+          totEl.style.textShadow = cards > 0 ? '0 0 18px rgba(16,185,129,0.34)' : 'none';
+        }
+        if (usdEl) {
+          usdEl.textContent = '💵 ' + fmtDec(usdTotal) + ' $';
+        }
+        if (badge) {
+          if (cards > 0 || usdTotal > 0) { badge.textContent = 'В плюсе'; badge.className = 'badge b-ok'; }
+          else { badge.textContent = 'На нуле'; badge.className = 'badge b-vio'; }
+        }
+        if (rowsEl) {
+          const items = [
+            { key: 'cards',   label: 'Карты (₽)',           val: cards,   color: '#10b981', unit: '₽' },
+            { key: 'usdCash', label: 'Доллары наличные ($)', val: usdCash, color: '#38bdf8', unit: '$' },
+            { key: 'usdCard', label: 'Доллары карта ($)',    val: usdCard, color: '#a855f7', unit: '$' }
+          ];
+          rowsEl.innerHTML = items.map(function (it) {
+            return '<div class="sub-box between" style="padding:7px 10px;">' +
+                   '<span style="font-size:12px; font-weight:600;"><span class="dot" style="background:' + it.color + '; margin-right:6px;"></span>' + it.label + '</span>' +
+                   '<input class="num-inp" type="text" inputmode="decimal" value="' + fmtDec(it.val) + '" style="width:112px;" onchange="updCashNow(\'' + it.key + '\', this.value)" onfocus="this.select()" /></div>';
+          }).join('');
+        }
+      } catch (err) { console.error('renderFinRings:', err); }
+    }
+    function updCashNow(key, val) {
+      if (!state.cashNow) state.cashNow = { cards: 0, usdCash: 0, usdCard: 0 };
+      state.cashNow[key] = parseNumInput(val);
+      save(); renderFinRings();
+    }
+
+    /* ==========================================================================
+       1.4 & 1.5 HEALTH (VARIANT 3) + WATER + EQUALIZER + HABITS
+       ========================================================================== */
+    function buildRingSvg(gradId, c1, c2, pct, bigText, smallText, textColor) {
+      const r = 40, cx = 50, cy = 50, circ = 2 * Math.PI * r;
+      const p = Math.max(0.03, Math.min(1, pct));
+      const track = state.theme === 'light' ? 'rgba(34,28,22,0.12)' : 'rgba(255,255,255,0.09)';
+      const fs = String(bigText).length >= 6 ? 13.5 : 17;
+      const tc = textColor || 'var(--text)';
+      return '<defs><linearGradient id="' + gradId + '" x1="0%" y1="0%" x2="100%" y2="100%">' +
+             '<stop offset="0%" stop-color="' + c1 + '" /><stop offset="100%" stop-color="' + c2 + '" /></linearGradient></defs>' +
+             '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + track + '" stroke-width="8" />' +
+             '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="url(#' + gradId + ')" stroke-width="8" ' +
+             'stroke-linecap="round" stroke-dasharray="' + circ.toFixed(1) + '" stroke-dashoffset="' + (circ * (1 - p)).toFixed(1) + '" ' +
+             'transform="rotate(-90 ' + cx + ' ' + cy + ')" style="transition:stroke-dashoffset 0.25s ease;" />' +
+             '<text x="' + cx + '" y="' + (cy + 1) + '" text-anchor="middle" fill="' + tc + '" font-size="' + fs + '" font-weight="800">' + bigText + '</text>' +
+             '<text x="' + cx + '" y="' + (cy + 16) + '" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-weight="600">' + smallText + '</text>';
+    }
+
+    function renderHealthAndDay() {
+      try {
+        const log = getDayLog(activeDateKey);
+        const hasWeights = Array.isArray(state.weights) && state.weights.length > 0;
+        const lastEntry = hasWeights ? state.weights[state.weights.length - 1] : null;
+        const lastW = lastEntry ? (Number(lastEntry.v) || 0) : 0;
+        const startW = hasWeights ? (Number(state.weightStart) || Number(state.weights[0].v) || lastW) : 0;
+        const wRem = hasWeights ? Math.max(0, lastW - 62) : 0;
+        const wGoalReached = hasWeights && lastW <= 62.0;
+        const wPct = (hasWeights && startW > 62)
+          ? Math.max(0, Math.min(1, (startW - lastW) / (startW - 62)))
+          : (wGoalReached ? 1 : 0);
+        const wPctInt = Math.round(wPct * 100);
+
+        const wSvg = document.getElementById('homeWeightRingSvg');
+        if (wSvg) {
+          const bigTxt = !hasWeights ? '—' : (wGoalReached ? '✓' : '−' + wRem.toFixed(1));
+          const subTxt = !hasWeights ? '62.0 кг' : (wGoalReached ? '62.0 кг' : 'кг');
+          const wc1 = wGoalReached ? '#10b981' : '#ef4444';
+          const wc2 = wGoalReached ? '#34d399' : '#f43f5e';
+          wSvg.style.filter = wGoalReached ? 'drop-shadow(0 0 8px rgba(16,185,129,0.45))' : 'drop-shadow(0 0 8px rgba(239,68,68,0.40))';
+          wSvg.innerHTML = buildRingSvg('hwGrad', wc1, wc2, wGoalReached ? 1 : wPct, bigTxt, subTxt, wc1);
+        }
+        const wTop = document.getElementById('homeWeightTop');
+        if (wTop) {
+          wTop.textContent = hasWeights ? (lastW.toFixed(1) + ' кг') : '— кг';
+          wTop.style.color = wGoalReached ? '#10b981' : '#ef4444';
+          wTop.style.textShadow = wGoalReached ? '0 0 12px rgba(16,185,129,0.35)' : '0 0 12px rgba(239,68,68,0.35)';
+        }
+        const wSub = document.getElementById('homeWeightSub');
+        if (wSub) wSub.textContent = (hasWeights ? lastW.toFixed(1) : '—') + ' / 62.0 кг';
+        const wStartEl = document.getElementById('homeWeightStart');
+        if (wStartEl) wStartEl.textContent = startW > 0 ? (startW.toFixed(1) + ' кг') : '— кг';
+        const wPctEl = document.getElementById('homeWeightPct');
+        if (wPctEl) {
+          wPctEl.textContent = 'Пройдено ' + wPctInt + '%';
+          wPctEl.style.color = wGoalReached ? '#10b981' : '#ef4444';
+        }
+
+        const prot = Math.max(0, Math.min(250, Number(log.protein) || 0));
+        const pOk = prot >= 105;
+        const pRem = 105 - prot;
+        const pSvg = document.getElementById('homeProtRingSvg');
+        if (pSvg) {
+          const pC1 = pOk ? '#10b981' : '#ef4444';
+          const pC2 = pOk ? '#34d399' : '#f43f5e';
+          const bigP = pRem > 0 ? '−' + pRem + ' г' : pRem === 0 ? '✓' : '+' + Math.abs(pRem) + ' г';
+          const subP = pRem > 0 ? 'до 105 г' : pRem === 0 ? 'норма!' : 'сверх';
+          pSvg.style.filter = pOk ? 'drop-shadow(0 0 8px rgba(16,185,129,0.40))' : 'drop-shadow(0 0 8px rgba(239,68,68,0.38))';
+          pSvg.innerHTML = buildRingSvg('hpGrad', pC1, pC2, prot / 105, bigP, subP, pC1);
+        }
+        const pSub = document.getElementById('homeProtSub');
+        if (pSub) {
+          pSub.textContent = prot + ' / 105 г';
+          pSub.style.color = pOk ? '#10b981' : '#ef4444';
+        }
+
+        const kcal = Math.max(0, Math.min(4000, Number(log.calories) || 0));
+        const kOver = kcal > 1650;
+        const kRem = 1650 - kcal;
+        const kSvg = document.getElementById('homeKcalRingSvg');
+        if (kSvg) {
+          const kC1 = kOver ? '#ef4444' : '#10b981';
+          const kC2 = kOver ? '#f43f5e' : '#38bdf8';
+          const bigK = kRem > 0 ? '−' + fmt(kRem) : kRem === 0 ? '✓' : '+' + fmt(Math.abs(kRem));
+          const subK = kRem > 0 ? 'до 1 650' : kRem === 0 ? 'норма!' : 'перебор';
+          kSvg.style.filter = kOver ? 'drop-shadow(0 0 8px rgba(239,68,68,0.42))' : 'none';
+          kSvg.innerHTML = buildRingSvg('hkGrad', kC1, kC2, kcal / 1650, bigK, subK, kC1);
+        }
+        const kSub = document.getElementById('homeKcalSub');
+        if (kSub) {
+          kSub.textContent = fmt(kcal) + ' / 1 650';
+          kSub.style.color = kOver ? '#ef4444' : '#10b981';
+        }
+
+        // Steps progress bar (goal: 10 000)
+        const STEPS_GOAL = 10000;
+        const steps = Math.max(0, Math.round(Number(log.steps) || 0));
+        const sDone = steps >= STEPS_GOAL;
+        const sPct = Math.min(100, Math.round((steps / STEPS_GOAL) * 100));
+        const sBox = document.getElementById('stepsBox');
+        const sVal = document.getElementById('stepsVal');
+        const sFill = document.getElementById('stepsFill');
+        const sSub = document.getElementById('stepsSub');
+        const sPctEl = document.getElementById('stepsPct');
+        if (sBox) sBox.classList.toggle('done', sDone);
+        if (sVal) {
+          sVal.textContent = fmt(steps) + ' / ' + fmt(STEPS_GOAL);
+          sVal.style.color = sDone ? '#10b981' : '#ef4444';
+        }
+        if (sFill) {
+          sFill.style.width = (steps > 0 ? Math.max(3, sPct) : 0) + '%';
+          sFill.classList.toggle('done', sDone);
+        }
+        if (sSub) {
+          sSub.textContent = sDone
+            ? 'Цель выполнена! +' + fmt(steps - STEPS_GOAL) + ' сверх'
+            : 'Осталось ' + fmt(STEPS_GOAL - steps) + ' шагов';
+        }
+        if (sPctEl) {
+          sPctEl.textContent = sPct + '%';
+          sPctEl.style.color = sDone ? '#10b981' : 'var(--muted)';
+        }
+
+        // Prominent Water Block
+        const curWater = Math.max(0, Math.min(8, Number(log.water) || 0));
+        const wt = document.getElementById('waterText');
+        if (wt) {
+          const liters = (curWater * 0.25).toFixed(2).replace(/\.?0+$/, '');
+          wt.textContent = curWater + ' / 8 (~' + liters + ' л)';
+        }
+        const wr = document.getElementById('waterRow');
+        if (wr) {
+          const offBorder = state.theme === 'light' ? 'rgba(34,28,22,0.2)' : 'rgba(56,189,248,0.28)';
+          let wh = '';
+          for (let i = 1; i <= 8; i++) {
+            const on = i <= curWater;
+            wh += '<button class="water-drop-btn" onclick="setDayWater(' + i + ')" ' +
+                  'style="border:1.5px solid ' + (on ? '#38bdf8' : offBorder) + '; ' +
+                  'background:' + (on ? 'linear-gradient(135deg, rgba(56,189,248,0.88), rgba(14,165,233,0.92))' : 'var(--input-bg)') + '; ' +
+                  'box-shadow:' + (on ? '0 0 12px rgba(56,189,248,0.45)' : 'none') + ';">💧</button>';
+          }
+          wr.innerHTML = wh;
+        }
+
+        // Equalizer
+        const eq = document.getElementById('eqGrid');
+        if (eq) {
+          const cols = log.energyCols;
+          const ePct = Math.round((cols.reduce(function (a, b) { return a + b; }, 0) / (cols.length * 6)) * 100);
+          log.energy = ePct;
+          const ep = document.getElementById('energyPct');
+          if (ep) ep.textContent = ePct + '%';
+          eq.innerHTML = cols.map(function (lv, ci) {
+            let cells = '';
+            for (let r = 1; r <= 6; r++) cells += '<div class="eq-cell ' + (r <= lv ? 'on' : '') + '"></div>';
+            return '<div class="eq-col" onclick="stepDayEnergy(' + ci + ')">' + cells + '</div>';
+          }).join('');
+        }
+
+        // Habits
+        const undoneCount = log.habits.filter(function (t) { return !t.done; }).length;
+        const ub = document.getElementById('undoneBadge');
+        if (ub) {
+          ub.textContent = 'Не сделано: ' + undoneCount;
+          ub.className = 'badge ' + (undoneCount === 0 ? 'b-ok' : 'b-wait');
+        }
+        const fb = document.getElementById('taskFilterBtn');
+        if (fb) fb.classList.toggle('active-filter', showUndoneOnly);
+
+        const tl = document.getElementById('dailyTasksList');
+        if (tl) {
+          const list = showUndoneOnly ? log.habits.filter(function (t) { return !t.done; }) : log.habits;
+          if (!list.length) {
+            tl.innerHTML = '<div class="sub-box muted" style="padding:14px; text-align:center; font-size:12px;">Все привычки за этот день выполнены! 🎉</div>';
+          } else {
+            tl.innerHTML = list.map(function (t) {
+              return '<button class="habit-item ' + (t.done ? 'done' : 'pending') + '" onclick="toggleTask(' + t.id + ')">' +
+                     '<span style="' + (t.done ? 'color:var(--emerald); font-weight:600;' : 'font-weight:600;') + '">' + esc(t.text) + '</span>' +
+                     '<span class="chk ' + (t.done ? 'on' : '') + '">' + (t.done ? '✓' : '') + '</span></button>';
+            }).join('');
+          }
+        }
+
+        const ri = document.getElementById('reflectionInp');
+        if (ri) ri.value = log.insight || '';
+      } catch (err) { console.error('renderHealthAndDay:', err); }
+    }
+
+    function setDayWater(i) {
+      const log = getDayLog(activeDateKey);
+      log.water = log.water === i ? i - 1 : i;
+      save(); renderHealthAndDay();
+    }
+    function stepDayEnergy(ci) {
+      const log = getDayLog(activeDateKey);
+      log.energyCols[ci] = log.energyCols[ci] >= 6 ? 1 : log.energyCols[ci] + 1;
+      save(); renderHealthAndDay();
+    }
+    function toggleTaskFilter() { showUndoneOnly = !showUndoneOnly; renderHealthAndDay(); }
+    function addKcal(d) {
+      const log = getDayLog(activeDateKey);
+      log.calories = Math.max(0, Math.min(4000, (Number(log.calories) || 0) + d));
+      save(); renderHealthAndDay();
+    }
+    function toggleTask(id) {
+      const log = getDayLog(activeDateKey);
+      const t = log.habits.find(function (x) { return x.id === id; });
+      if (t) { t.done = !t.done; save(); renderHealthAndDay(); }
+    }
+    function addDailyTask() {
+      const inp = document.getElementById('newTaskInp');
+      const txt = inp ? inp.value.trim() : '';
+      if (!txt) return;
+      getDayLog(activeDateKey).habits.push({ id: Date.now(), text: txt, done: false });
+      inp.value = '';
+      save(); renderHealthAndDay();
+    }
+    function saveReflection() {
+      const inp = document.getElementById('reflectionInp');
+      getDayLog(activeDateKey).insight = inp ? inp.value.trim() : '';
+      save(); showToast('Итог дня сохранён');
+    }
+    function promptEditWeight() {
+      const last = state.weights.length ? state.weights[state.weights.length - 1] : null;
+      const inp = document.getElementById('quickWeightInp');
+      if (inp) inp.value = last ? Number(last.v).toFixed(1) : '';
+      openModal('weightModal');
+      if (inp) { inp.focus(); inp.select(); }
+    }
+    function saveQuickWeight() {
+      const inp = document.getElementById('quickWeightInp');
+      const v = Number(inp ? inp.value : 0);
+      if (!isFinite(v) || v < 40 || v > 150) { showToast('Введи корректный вес'); return; }
+      const dStr = parseDateKey(activeDateKey).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
+      if (!state.weights.length && !state.weightStart) state.weightStart = v;
+      state.weights.push({ d: dStr, v: v });
+      closeModal('weightModal');
+      save(); renderWeight(); renderHealthAndDay();
+      showToast('Вес обновлён');
+    }
+    function openStepsModal() {
+      const log = getDayLog(activeDateKey);
+      const inp = document.getElementById('quickStepsInp');
+      if (inp) inp.value = (Number(log.steps) || 0) > 0 ? fmt(log.steps) : '';
+      openModal('stepsModal');
+      if (inp) { inp.focus(); inp.select(); }
+    }
+    function saveStepsModal() {
+      const inp = document.getElementById('quickStepsInp');
+      const val = Math.round(parseNumInput(inp ? inp.value : 0));
+      getDayLog(activeDateKey).steps = Math.max(0, Math.min(100000, val));
+      closeModal('stepsModal');
+      save(); renderHealthAndDay();
+      showToast('Шаги обновлены');
+    }
+
+    /* ==========================================================================
+       2.1 DEBTS: OVERLAPPING BUBBLES + 18-MONTH AVALANCHE GRID
+       ========================================================================== */
+    function renderDebts() {
+      try {
+        const av = computeAvalanche();
+        const activeIdx = Math.min(17, Number(state.paidThroughIdx));
+        const snap = activeIdx >= 0 ? av.schedule[activeIdx] : null;
+        const remNow = snap ? snap.remTotal : av.totalStart;
+        const paidNow = Math.max(0, av.totalStart - remNow);
+        const paidPct = av.totalStart > 0 ? Math.min(100, Math.round((paidNow / av.totalStart) * 100)) : 0;
+        const burdenNow = snap ? snap.mandatory : av.totalMonthlyBudget;
+        const freedNow = Math.max(0, av.totalMonthlyBudget - burdenNow);
+
+        const debtHdr = document.getElementById('debtHeaderRem');
+        if (debtHdr) debtHdr.textContent = fmt(remNow) + ' ₽';
+        document.getElementById('dkpiRem').textContent = fmt(remNow) + ' ₽';
+        document.getElementById('dkpiRemSub').textContent = 'из ' + fmt(av.totalStart) + ' ₽';
+        document.getElementById('dkpiPaid').textContent = paidPct + '%';
+        document.getElementById('dkpiPaidSub').textContent = fmt(paidNow) + ' ₽ закрыто';
+        document.getElementById('dkpiBurden').textContent = fmt(burdenNow) + ' ₽';
+        document.getElementById('dkpiBurdenSub').textContent = 'Свободно: ' + fmt(freedNow) + ' ₽/мес';
+
+        const svg = document.getElementById('debtBubbleSvg');
+        if (svg) {
+          svg.innerHTML = LOANS.map(function (l) {
+            const bal = snap ? (snap.perLoan[l.id] !== undefined ? snap.perLoan[l.id] : l.start) : l.start;
+            const ratio = l.start > 0 ? Math.sqrt(Math.max(0.05, bal / l.start)) : 0;
+            const r = bal <= 0 ? 10 : Math.max(16, l.r * ratio);
+            const fs = r >= 58 ? 16 : r >= 44 ? 13.5 : r >= 26 ? 11 : 9.5;
+            const txt = bal <= 0 ? '0 ₽' : Math.round(bal / 1000) + 'к';
+            return '<g>' +
+                   '<circle cx="' + l.x + '" cy="' + l.y + '" r="' + (r + 11).toFixed(1) + '" fill="' + l.color + '" fill-opacity="0.16" stroke="' + l.color + '" stroke-opacity="0.58" stroke-width="2" />' +
+                   '<circle cx="' + l.x + '" cy="' + l.y + '" r="' + (r * 0.68).toFixed(1) + '" fill="' + l.color + '" fill-opacity="' + (bal <= 0 ? '0.32' : '0.90') + '" />' +
+                   '<text x="' + l.x + '" y="' + (l.y + fs * 0.36).toFixed(1) + '" text-anchor="middle" fill="#fff" font-size="' + fs + '" font-weight="800">' + txt + '</text></g>';
+          }).join('');
+        }
+
+        const leg = document.getElementById('debtLegend');
+        if (leg) {
+          leg.innerHTML = LOANS.map(function (l) {
+            const bal = snap ? (snap.perLoan[l.id] !== undefined ? snap.perLoan[l.id] : l.start) : l.start;
+            return '<div class="sub-box between" style="padding:7px 9px;">' +
+                   '<span><span class="dot" style="background:' + l.color + '; margin-right:6px;"></span><b>' + l.name + '</b> <span class="muted">' + l.rate + '</span></span>' +
+                   '<strong>' + fmt(bal) + ' ₽</strong></div>';
+          }).join('');
+        }
+
+        const grid = document.getElementById('avalancheGrid');
+        if (grid) {
+          grid.innerHTML = av.schedule.map(function (s) {
+            const paid = s.idx <= activeIdx;
+            const remPct = Math.max(0, 100 - s.paidPct);
+            const compactRem = s.remTotal <= 0 ? '0 ₽' : Math.round(s.remTotal / 1000) + 'к';
+            return '<button class="av-tile ' + (paid ? 'paid ' : '') + (s.ms ? 'ms' : '') + '" onclick="toggleAvalancheMonth(' + s.idx + ')">' +
+                   '<div class="between" style="width:100%;"><span class="av-m">' + s.lbl + '</span>' +
+                   '<span style="font-size:10px; font-weight:800; color:' + (paid ? 'var(--emerald)' : 'var(--dim)') + ';">' + (paid ? '✓' : '') + '</span></div>' +
+                   '<div class="av-rem">' + compactRem + '</div>' +
+                   '<div class="av-bar"><div class="av-fill" style="width:' + remPct + '%;"></div></div>' +
+                   '<span class="av-pct">' + s.paidPct + '% закрыто</span>' +
+                   (s.ms ? '<span class="av-ms" title="' + s.ms + '">' + s.ms + '</span>' : '') + '</button>';
+          }).join('');
+        }
+        const paidCount = activeIdx >= 0 ? activeIdx + 1 : 0;
+        document.getElementById('avPaidBadge').textContent = 'Закрыто: ' + paidCount + ' / 18';
+        document.getElementById('avLeftBadge').textContent = 'Осталось: ' + (18 - paidCount);
+      } catch (err) { console.error('renderDebts:', err); }
+    }
+    function toggleAvalancheMonth(idx) {
+      state.paidThroughIdx = state.paidThroughIdx === idx ? idx - 1 : idx;
+      save(); renderDebts(); renderFinRings();
+    }
+
+    /* ==========================================================================
+       2.2 GAME "+10% К ДОХОДУ"
+       ========================================================================== */
+    function renderGame() {
+      try {
+        const base = Number(state.gameBase) || 0;
+        const bi = document.getElementById('gameBaseInp');
+        if (bi) bi.value = base;
+        const totalM = state.gameMonths.length;
+        const n = state.gameShowAll ? totalM : Math.min(6, totalM);
+        const tb = document.getElementById('gameToggleBtn');
+        if (tb) tb.textContent = state.gameShowAll ? 'Показать 6 мес' : 'Показать все (' + totalM + ' мес)';
+
+        const rows = state.gameMonths.slice(0, n).map(function (g, i) {
+          const plan = typeof g.plan === 'number' ? g.plan : Math.round(base * Math.pow(1.1, i + 1));
+          const fact = typeof g.fact === 'number' ? g.fact : ((Number(g.d15) || 0) + (Number(g.d30) || 0));
+          return { m: g.m, i: i, plan: plan, fact: fact, diff: fact - plan };
+        });
+
+        const svg = document.getElementById('gameLineSvg');
+        if (svg) {
+          const W = 680, H = 185, pl = 54, pr = 20, pt = 18, pb = 28;
+          const maxV = Math.max.apply(null, [Math.max(1000, base * 1.25)].concat(rows.map(function (r) { return Math.max(r.plan, r.fact); })));
+          const sx = rows.length > 1 ? (W - pl - pr) / (rows.length - 1) : 0;
+          const gy = function (v) { return H - pb - (v / maxV) * (H - pt - pb); };
+          const tc = state.theme === 'light' ? '#665d54' : '#9e96bd';
+          const grd = state.theme === 'light' ? 'rgba(34,28,22,0.10)' : 'rgba(255,255,255,0.08)';
+
+          const planPts = rows.map(function (r, i) { return (pl + i * sx).toFixed(1) + ',' + gy(r.plan).toFixed(1); }).join(' ');
+          const factRows = rows.filter(function (r) { return r.fact > 0; });
+          const factPts = factRows.map(function (r) { return (pl + r.i * sx).toFixed(1) + ',' + gy(r.fact).toFixed(1); }).join(' ');
+          let h = '';
+          [0, 0.5, 1].forEach(function (f) {
+            const y = H - pb - f * (H - pt - pb);
+            h += '<line x1="' + pl + '" y1="' + y.toFixed(1) + '" x2="' + (W - pr) + '" y2="' + y.toFixed(1) + '" stroke="' + grd + '" stroke-dasharray="3 3" />';
+            h += '<text x="' + (pl - 8) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" fill="' + tc + '" font-size="10">' + Math.round((maxV * f) / 1000) + 'к</text>';
+          });
+          h += '<polyline points="' + planPts + '" fill="none" stroke="#a855f7" stroke-width="2.5" stroke-dasharray="5 4" />';
+          if (factRows.length > 1) {
+            h += '<polyline points="' + factPts + '" fill="none" stroke="rgba(16,185,129,0.72)" stroke-width="3" />';
+          }
+          rows.forEach(function (r, i) {
+            const x = pl + i * sx;
+            h += '<circle cx="' + x.toFixed(1) + '" cy="' + gy(r.plan).toFixed(1) + '" r="3.5" fill="#a855f7" />';
+            if (r.fact > 0) {
+              const ok = r.fact >= r.plan;
+              const col = ok ? '#10b981' : '#f43f5e';
+              h += '<circle cx="' + x.toFixed(1) + '" cy="' + gy(r.fact).toFixed(1) + '" r="4.8" fill="' + col + '" stroke="#fff" stroke-width="1.5" />';
+            }
+            h += '<text x="' + x.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" fill="' + tc + '" font-size="9.5">' + r.m + '</text>';
+          });
+          svg.innerHTML = h;
+        }
+
+        const body = document.getElementById('gameTableBody');
+        if (body) {
+          body.innerHTML = rows.map(function (r) {
+            const hasFact = r.fact > 0;
+            const diffStr = hasFact ? ((r.diff >= 0 ? '+' : '') + fmt(r.diff) + ' ₽') : '—';
+            const diffCol = !hasFact ? 'var(--muted)' : (r.diff >= 0 ? 'var(--emerald)' : 'var(--rose)');
+            return '<tr><td><b>' + r.m + '</b></td>' +
+                   '<td style="color:var(--violet); font-weight:700;">' + fmt(r.plan) + ' ₽</td>' +
+                   '<td><input class="num-inp" style="width:128px;" type="text" inputmode="decimal" value="' + (hasFact ? fmtDec(r.fact) : '') + '" placeholder="0" onchange="updGameFact(' + r.i + ',this.value)" onfocus="this.select()" /></td>' +
+                   '<td style="color:' + diffCol + '; font-weight:700;">' + diffStr + '</td></tr>';
+          }).join('');
+        }
+      } catch (err) { console.error('renderGame:', err); }
+    }
+    function updGameFact(i, v) {
+      const val = parseNumInput(v);
+      state.gameMonths[i].fact = val;
+      state.gameMonths[i].d15 = val;
+      state.gameMonths[i].d30 = 0;
+      save(); renderGame();
+    }
+    function setGameBase(v) {
+      state.gameBase = Math.max(0, Number(v) || 0);
+      state.gameMonths.forEach(function (g, i) {
+        g.plan = state.gameBase > 0 ? Math.round(state.gameBase * Math.pow(1.1, i + 1)) : 0;
+      });
+      save(); renderGame();
+    }
+    function toggleGameMonths() { state.gameShowAll = !state.gameShowAll; save(); renderGame(); }
+
+    /* ==========================================================================
+       2.3 COMPACT LEDGER TABLE (BY MONTH + EXPENSE BREAKDOWN BARS)
+       ========================================================================== */
+    function getMonthLedger(idx) {
+      const m = LEDGER_MONTHS[idx];
+      if (!m) return [];
+      if (!state.ledgerByMonth[m.key]) {
+        state.ledgerByMonth[m.key] = DEFAULT_STATE.ledger.map(function (it) {
+          return Object.assign({}, it, { fact: 0 });
+        });
+      }
+      return state.ledgerByMonth[m.key];
+    }
+
+    function shiftLedgerMonth(delta) {
+      const next = Math.max(0, Math.min(LEDGER_MONTHS.length - 1, (Number(state.ledgerMonthIdx) || 0) + delta));
+      state.ledgerMonthIdx = next;
+      save(); renderLedger();
+    }
+
+    function renderLedger() {
+      try {
+        const idx = Math.max(0, Math.min(LEDGER_MONTHS.length - 1, Number(state.ledgerMonthIdx) || 0));
+        const curM = LEDGER_MONTHS[idx];
+        const list = getMonthLedger(idx);
+        const prevList = idx > 0 ? getMonthLedger(idx - 1) : null;
+
+        const lbl = document.getElementById('ledgerMonthLabel');
+        if (lbl) lbl.textContent = curM.label;
+        const pBtn = document.getElementById('ledgerPrevBtn');
+        const nBtn = document.getElementById('ledgerNextBtn');
+        if (pBtn) pBtn.disabled = idx <= 0;
+        if (nBtn) nBtn.disabled = idx >= LEDGER_MONTHS.length - 1;
+
+        let incF = 0, expF = 0, lastGrp = '';
+        const grpClassMap = {
+          'Доходы': 'grp grp-inc',
+          'Обязательные': 'grp grp-mand',
+          'Базовые': 'grp grp-base',
+          'Управляемые': 'grp grp-ctrl'
+        };
+        const body = document.getElementById('ledgerBody');
+        if (body) {
+          body.innerHTML = list.map(function (it) {
+            if (it.id === 'l1') it.name = 'Зарплата и премия';
+            if (it.id === 'l2') it.name = 'Дополнительный доход';
+            if (it.inc) incF += Number(it.fact) || 0; else expF += Number(it.fact) || 0;
+            const diff = it.inc ? (it.fact - it.plan) : (it.plan - it.fact);
+            const gCls = grpClassMap[it.grp] || 'grp';
+            const grpRow = it.grp !== lastGrp ? '<tr class="' + gCls + '"><td colspan="4">' + it.grp + '</td></tr>' : '';
+            lastGrp = it.grp;
+            return grpRow + '<tr><td style="padding-left:14px;">' + it.name + '</td>' +
+                   '<td><input class="num-inp" type="text" inputmode="decimal" value="' + fmtDec(it.plan) + '" onchange="updLedger(\'' + it.id + '\',\'plan\',this.value)" onfocus="this.select()" /></td>' +
+                   '<td><input class="num-inp" type="text" inputmode="decimal" value="' + fmtDec(it.fact) + '" onchange="updLedger(\'' + it.id + '\',\'fact\',this.value)" onfocus="this.select()" /></td>' +
+                   '<td style="font-weight:700; white-space:nowrap; color:' + (diff >= 0 ? 'var(--emerald)' : 'var(--rose)') + ';">' + (diff >= 0 ? '+' : '') + fmt(diff) + ' ₽</td></tr>';
+          }).join('');
+        }
+
+        const net = incF - expF;
+        let pInc = 0, pExp = 0;
+        if (prevList) {
+          prevList.forEach(function (it) { if (it.inc) pInc += Number(it.fact) || 0; else pExp += Number(it.fact) || 0; });
+        }
+        const pNet = pInc - pExp;
+        const cmpTxt = function (cur, prev, invertGood) {
+          if (!prevList || (prev === 0 && cur === 0)) return 'нет данных за прошл. мес';
+          const d = cur - prev;
+          if (d === 0) return 'как в прошл. мес';
+          const good = invertGood ? d < 0 : d > 0;
+          return '<span style="color:' + (good ? 'var(--emerald)' : 'var(--rose)') + '; font-weight:700;">' + (d > 0 ? '+' : '') + fmt(d) + ' ₽</span> к прошл. мес';
+        };
+
+        const nb = document.getElementById('ledgerNetBadge');
+        if (nb) {
+          nb.textContent = 'Баланс: ' + (net >= 0 ? '+' : '') + fmt(net) + ' ₽';
+          nb.className = 'badge ' + (net >= 0 ? 'b-ok' : 'b-warn');
+        }
+        document.getElementById('ledIncVal').textContent = fmt(incF) + ' ₽';
+        document.getElementById('ledIncCmp').innerHTML = cmpTxt(incF, pInc, false);
+        document.getElementById('ledExpVal').textContent = fmt(expF) + ' ₽';
+        document.getElementById('ledExpCmp').innerHTML = cmpTxt(expF, pExp, true);
+        const netEl = document.getElementById('ledNetVal');
+        netEl.textContent = (net >= 0 ? '+' : '') + fmt(net) + ' ₽';
+        netEl.style.color = net >= 0 ? 'var(--emerald)' : 'var(--rose)';
+        document.getElementById('ledNetCmp').innerHTML = cmpTxt(net, pNet, false);
+
+        const barsBox = document.getElementById('expenseBarsBox');
+        if (barsBox) {
+          const expItems = list.filter(function (it) { return !it.inc; }).sort(function (a, b) { return (Number(b.fact) || 0) - (Number(a.fact) || 0); });
+          const maxExp = Math.max(1, expItems.reduce(function (m, it) { return Math.max(m, Number(it.fact) || 0); }, 0));
+          const colors = ['#f43f5e', '#a855f7', '#38bdf8', '#f59e0b', '#ec4899', '#10b981'];
+          barsBox.innerHTML = expItems.map(function (it, i) {
+            const val = Number(it.fact) || 0;
+            const share = expF > 0 ? Math.round((val / expF) * 100) : 0;
+            const w = Math.max(val > 0 ? 4 : 0, Math.round((val / maxExp) * 100));
+            const col = colors[i % colors.length];
+            const prevIt = prevList ? prevList.find(function (x) { return x.id === it.id; }) : null;
+            const prevDiff = prevIt ? val - (Number(prevIt.fact) || 0) : 0;
+            const diffBadge = (prevIt && prevDiff !== 0 && (val > 0 || prevIt.fact > 0))
+              ? ' <span style="font-size:10px; color:' + (prevDiff > 0 ? 'var(--rose)' : 'var(--emerald)') + ';">(' + (prevDiff > 0 ? '+' : '') + fmt(prevDiff) + ')</span>'
+              : '';
+            return '<div class="exp-bar-row">' +
+                   '<div class="between" style="font-size:11px;">' +
+                   '<span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + it.name + '</span>' +
+                   '<span style="white-space:nowrap; font-weight:700;">' + fmt(val) + ' ₽ <span class="muted">(' + share + '%)</span>' + diffBadge + '</span></div>' +
+                   '<div class="exp-bar-track"><div class="exp-bar-fill" style="width:' + w + '%; background:' + col + ';"></div></div></div>';
+          }).join('');
+        }
+      } catch (err) { console.error('renderLedger:', err); }
+    }
+    function updLedger(id, field, val) {
+      const list = getMonthLedger(state.ledgerMonthIdx);
+      const it = list.find(function (x) { return x.id === id; });
+      if (it) { it[field] = parseNumInput(val); save(); renderLedger(); }
+    }
+
+    /* ==========================================================================
+       3. GOALS 2027
+       ========================================================================== */
+    let editingGoalId = null;
+    let activeGoalSphere = null;
+
+    const GOAL_SPHERES = [
+      { id: 'health',   name: 'Здоровье и тело', color: '#10b981' },
+      { id: 'beauty',   name: 'Уход и красота',  color: '#ec4899' },
+      { id: 'finance',  name: 'Финансы',         color: '#f59e0b' },
+      { id: 'travel',   name: 'Путешествия',     color: '#38bdf8' },
+      { id: 'creative', name: 'Творчество и рост', color: '#d946ef' }
+    ];
+
+    function detectGoalSphere(item) {
+      const s = ((item.title || '') + ' ' + (item.sub || '')).toLowerCase();
+      if (s.includes('уход') || s.includes('волос') || s.includes('кож') || s.includes('красот')) return 'beauty';
+      if (s.includes('фонд') || s.includes('кредит') || s.includes('подработ') || s.includes('работ') || s.includes('финанс') || s.includes('доход')) return 'finance';
+      if (s.includes('виза') || s.includes('сша') || s.includes('путешеств') || s.includes('море') || s.includes('гор')) return 'travel';
+      if (s.includes('проект') || s.includes('ugc') || s.includes('блог') || s.includes('творч') || s.includes('курс') || s.includes('английск')) return 'creative';
+      return 'health';
+    }
+
+    function setGoalSphereFilter(sphereId) {
+      activeGoalSphere = (activeGoalSphere === sphereId) ? null : sphereId;
+      renderGoals();
+    }
+
+    function renderGoals() {
+      try {
+        const allGoals = state.goals || [];
+        const totalCount = allGoals.length;
+        const pcts = allGoals.map(function (it) { return it.target > 0 ? Math.min(100, Math.round((it.current / it.target) * 100)) : 0; });
+        const avgPct = totalCount ? Math.round(pcts.reduce(function (a, b) { return a + b; }, 0) / totalCount) : 0;
+        const doneCount = pcts.filter(function (p) { return p >= 100; }).length;
+        const progCount = pcts.filter(function (p) { return p > 0 && p < 100; }).length;
+
+        const tSvg = document.getElementById('goalsTotalSvg');
+        if (tSvg) {
+          tSvg.innerHTML = buildRingSvg('gTotGrad', '#c026d3', '#38bdf8', avgPct / 100, avgPct + '%', totalCount + ' целей', 'var(--text)');
+        }
+        const tSub = document.getElementById('goalsTotalSub');
+        if (tSub) {
+          tSub.textContent = doneCount + ' / ' + totalCount + ' закрыто • ' + progCount + ' в процессе';
+        }
+
+        const barsBox = document.getElementById('goalsSphereBars');
+        if (barsBox) {
+          barsBox.innerHTML = GOAL_SPHERES.map(function (sp) {
+            const list = allGoals.filter(function (it) { return detectGoalSphere(it) === sp.id; });
+            if (!list.length) return '';
+            const spPcts = list.map(function (it) { return it.target > 0 ? Math.min(100, Math.round((it.current / it.target) * 100)) : 0; });
+            const spAvg = Math.round(spPcts.reduce(function (a, b) { return a + b; }, 0) / list.length);
+            const spDone = spPcts.filter(function (p) { return p >= 100; }).length;
+            const isAct = activeGoalSphere === sp.id;
+            return '<button class="sphere-bar-btn ' + (isAct ? 'active' : '') + '" onclick="setGoalSphereFilter(\'' + sp.id + '\')" title="Кликни, чтобы отфильтровать цели этой сферы">' +
+                   '<div class="between" style="font-size:12px;">' +
+                   '<span style="font-weight:700; display:flex; align-items:center; gap:6px;"><span class="dot" style="background:' + sp.color + ';"></span>' + sp.name + '</span>' +
+                   '<span><strong style="color:' + sp.color + ';">' + spAvg + '%</strong> <span class="muted">(' + spDone + ' / ' + list.length + ')</span></span></div>' +
+                   '<div class="sphere-track"><div class="sphere-fill" style="width:' + Math.max(spAvg > 0 ? 4 : 2, spAvg) + '%; background:' + sp.color + ';"></div></div></button>';
+          }).join('');
+        }
+
+        const resetBtn = document.getElementById('goalFilterResetBtn');
+        if (resetBtn) resetBtn.style.display = activeGoalSphere ? 'inline-flex' : 'none';
+
+        const g = document.getElementById('goalsGrid');
+        if (!g) return;
+        const visibleGoals = activeGoalSphere
+          ? allGoals.filter(function (it) { return detectGoalSphere(it) === activeGoalSphere; })
+          : allGoals;
+
+        g.innerHTML = visibleGoals.map(function (item) {
+          const pct = Math.min(100, Math.round((item.current / item.target) * 100));
+          const subVal = item.isPct ? (item.current + '% / 100%') : (fmt(item.current) + ' ₽ / ' + fmt(item.target) + ' ₽');
+          return '<div class="card">' +
+                 '<div class="between" style="margin-bottom:6px; gap:8px; align-items:flex-start;">' +
+                 '<h3 style="font-size:14.5px; font-weight:800; line-height:1.25;">' + esc(item.title) + '</h3>' +
+                 '<div class="row" style="gap:4px; flex-shrink:0;">' +
+                 '<strong style="color:' + item.color + '; margin-right:2px;">' + pct + '%</strong>' +
+                 '<button class="btn-ghost" onclick="openGoalModal(\'' + item.id + '\')" style="padding:2px 6px; font-size:11px;" title="Редактировать">✎</button>' +
+                 '<button class="btn-ghost" onclick="deleteGoal(\'' + item.id + '\')" style="padding:2px 6px; font-size:11px; color:var(--rose);" title="Удалить">🗑</button>' +
+                 '</div></div>' +
+                 '<div class="muted" style="font-size:11.5px; margin-bottom:10px;">' + esc(item.sub) + '</div>' +
+                 '<div style="height:8px; border-radius:999px; background:var(--sub); overflow:hidden; margin-bottom:12px;">' +
+                 '<div style="height:100%; width:' + pct + '%; background:' + item.color + '; border-radius:999px;"></div></div>' +
+                 '<div class="between" style="font-size:11.5px;"><span class="muted">' + subVal + '</span>' +
+                 '<input class="num-inp" type="number" min="0" max="' + item.target + '" value="' + item.current + '" onchange="updGoal(\'' + item.id + '\', this.value)" /></div></div>';
+        }).join('');
+      } catch (err) { console.error('renderGoals:', err); }
+    }
+    function updGoal(id, v) {
+      const g = state.goals.find(function (x) { return x.id === id; });
+      if (g) { g.current = Math.max(0, Math.min(g.target, Number(v) || 0)); save(); renderGoals(); }
+    }
+    function openGoalModal(id) {
+      editingGoalId = id || null;
+      const g = id ? state.goals.find(function (x) { return x.id === id; }) : null;
+      document.getElementById('goalModalTitle').textContent = g ? '✎ Редактировать цель' : '🎯 Новая цель';
+      document.getElementById('gTitleInp').value = g ? g.title : '';
+      document.getElementById('gSubInp').value = g ? g.sub : '';
+      document.getElementById('gTypeInp').value = g ? (g.isPct ? 'pct' : 'rub') : 'pct';
+      document.getElementById('gColorInp').value = g ? g.color : '#a855f7';
+      document.getElementById('gCurInp').value = g ? g.current : 0;
+      document.getElementById('gTgtInp').value = g ? g.target : 100;
+      document.getElementById('gTgtInp').disabled = (g ? g.isPct : true);
+      openModal('goalModal');
+      document.getElementById('gTitleInp').focus();
+    }
+    function onGoalTypeChange() {
+      const isPct = document.getElementById('gTypeInp').value === 'pct';
+      const tgt = document.getElementById('gTgtInp');
+      if (isPct) { tgt.value = 100; tgt.disabled = true; }
+      else { tgt.disabled = false; if (Number(tgt.value) <= 100) tgt.value = 10000; }
+    }
+    function saveGoalModal() {
+      const title = document.getElementById('gTitleInp').value.trim();
+      if (!title) { showToast('Введи название цели'); return; }
+      const sub = document.getElementById('gSubInp').value.trim() || 'Цель 2027';
+      const isPct = document.getElementById('gTypeInp').value === 'pct';
+      const color = document.getElementById('gColorInp').value;
+      const target = isPct ? 100 : Math.max(1, Number(document.getElementById('gTgtInp').value) || 100);
+      const current = Math.max(0, Math.min(target, Number(document.getElementById('gCurInp').value) || 0));
+
+      if (editingGoalId) {
+        const g = state.goals.find(function (x) { return x.id === editingGoalId; });
+        if (g) { g.title = title; g.sub = sub; g.isPct = isPct; g.color = color; g.target = target; g.current = current; }
+        showToast('Цель обновлена');
+      } else {
+        state.goals.push({ id: 'g_' + Date.now(), title: title, sub: sub, isPct: isPct, color: color, target: target, current: current });
+        showToast('Цель добавлена');
+      }
+      save(); closeModal('goalModal'); renderGoals();
+    }
+    function deleteGoal(id) {
+      state.goals = state.goals.filter(function (x) { return x.id !== id; });
+      save(); renderGoals();
+      showToast('Цель удалена');
+    }
+
+    /* ==========================================================================
+       4. BODY 62 KG: WEIGHT CHART, PROTEIN & PHOTO GALLERY
+       ========================================================================== */
+    function renderWeight() {
+      try {
+        const hasWeights = Array.isArray(state.weights) && state.weights.length > 0;
+        const lastEntry = hasWeights ? state.weights[state.weights.length - 1] : null;
+        const lastW = lastEntry ? (Number(lastEntry.v) || 0) : 0;
+        const startW = hasWeights ? (Number(state.weightStart) || Number(state.weights[0].v) || lastW) : 0;
+        const wRem = hasWeights ? Math.max(0, lastW - 62) : 0;
+        const wGoalReached = hasWeights && lastW <= 62.0;
+        const wPctInt = (hasWeights && startW > 62)
+          ? Math.round(Math.max(0, Math.min(1, (startW - lastW) / (startW - 62))) * 100)
+          : (wGoalReached ? 100 : 0);
+
+        const kNow = document.getElementById('bodyKpiNow');
+        const kRem = document.getElementById('bodyKpiRem');
+        const kPct = document.getElementById('bodyKpiPct');
+        if (kNow) {
+          kNow.textContent = hasWeights ? (lastW.toFixed(1) + ' кг') : '— кг';
+          kNow.style.color = wGoalReached ? 'var(--emerald)' : 'var(--rose)';
+        }
+        if (kRem) kRem.textContent = !hasWeights ? '— кг' : (wGoalReached ? 'Цель! 🎉' : '−' + wRem.toFixed(1) + ' кг');
+        if (kPct) kPct.textContent = wPctInt + '%';
+
+        const svg = document.getElementById('weightSvg');
+        if (svg) {
+          const W = 540, H = 175, pl = 34, pr = 18, pt = 18, pb = 24;
+          const gy = function (v) { return H - pb - ((Math.max(60, Math.min(70, v)) - 60) / 10) * (H - pt - pb); };
+          const tc = state.theme === 'light' ? '#665d54' : '#a8a0c7';
+          const grd = state.theme === 'light' ? 'rgba(34,28,22,0.10)' : 'rgba(255,255,255,0.09)';
+          let h = '<defs><linearGradient id="bodyWgGrad" x1="0" y1="0" x2="0" y2="1">' +
+                  '<stop offset="0%" stop-color="#d946ef" stop-opacity="0.28"/>' +
+                  '<stop offset="100%" stop-color="#d946ef" stop-opacity="0.01"/></linearGradient></defs>';
+          [60, 62, 64, 66, 68, 70].forEach(function (t) {
+            const y = gy(t), isGoal = t === 62;
+            h += '<line x1="' + pl + '" y1="' + y.toFixed(1) + '" x2="' + (W - pr) + '" y2="' + y.toFixed(1) + '" stroke="' + (isGoal ? '#10b981' : grd) + '" stroke-dasharray="' + (isGoal ? '5 4' : '2 3') + '" />';
+            h += '<text x="' + (pl - 6) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" fill="' + (isGoal ? '#10b981' : tc) + '" font-size="9.5" font-weight="' + (isGoal ? '700' : '500') + '">' + t + '</text>';
+          });
+          if (hasWeights) {
+            const sx = state.weights.length > 1 ? (W - pl - pr - 36) / (state.weights.length - 1) : 0;
+            const pts = state.weights.map(function (w, i) { return (pl + 18 + i * sx).toFixed(1) + ',' + gy(w.v).toFixed(1); }).join(' ');
+            if (state.weights.length > 1) {
+              const area = (pl + 18).toFixed(1) + ',' + (H - pb).toFixed(1) + ' ' + pts + ' ' + (pl + 18 + (state.weights.length - 1) * sx).toFixed(1) + ',' + (H - pb).toFixed(1);
+              h += '<polygon points="' + area + '" fill="url(#bodyWgGrad)" />';
+            }
+            h += '<polyline points="' + pts + '" fill="none" stroke="#d946ef" stroke-width="2.8" stroke-linecap="round" />';
+            state.weights.forEach(function (w, i) {
+              const x = pl + 18 + i * sx, y = gy(w.v);
+              h += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.5" fill="#fff" stroke="#d946ef" stroke-width="2.8" />';
+              h += '<text x="' + x.toFixed(1) + '" y="' + (y - 9).toFixed(1) + '" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="800">' + Number(w.v).toFixed(1) + '</text>';
+              h += '<text x="' + x.toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle" fill="' + tc + '" font-size="9.5">' + esc(w.d) + '</text>';
+            });
+          }
+          svg.innerHTML = h;
+        }
+
+        const cntBadge = document.getElementById('weightCountBadge');
+        if (cntBadge) {
+          const n = state.weights.length;
+          cntBadge.textContent = n + ' ' + (n === 1 ? 'запись' : (n >= 2 && n <= 4 ? 'записи' : 'записей'));
+        }
+        const hBody = document.getElementById('weightHistoryBody');
+        if (hBody) {
+          hBody.innerHTML = state.weights.slice().reverse().map(function (w, revIdx) {
+            const origIdx = state.weights.length - 1 - revIdx;
+            const prev = origIdx > 0 ? Number(state.weights[origIdx - 1].v) : null;
+            let diffHtml = '<span class="muted">старт</span>';
+            if (prev !== null) {
+              const d = Number(w.v) - prev;
+              const col = d <= 0 ? 'var(--emerald)' : 'var(--rose)';
+              diffHtml = '<span style="color:' + col + '; font-weight:700;">' + (d > 0 ? '+' : '') + d.toFixed(1) + '</span>';
+            }
+            const delBtn = state.weights.length > 1
+              ? '<button class="btn-ghost" onclick="delWeight(' + origIdx + ')" style="padding:1px 6px; font-size:11px; color:var(--muted);" title="Удалить">×</button>'
+              : '';
+            return '<tr><td>' + esc(w.d) + '</td><td><strong>' + Number(w.v).toFixed(1) + ' кг</strong></td><td>' + diffHtml + '</td><td style="text-align:right;">' + delBtn + '</td></tr>';
+          }).join('');
+        }
+      } catch (err) { console.error('renderWeight:', err); }
+    }
+    function delWeight(idx) {
+      if (state.weights.length <= 1) return;
+      state.weights.splice(idx, 1);
+      save(); renderWeight(); renderHealthAndDay();
+      showToast('Замер удалён');
+    }
+    function addWeight() {
+      const dEl = document.getElementById('weightDateInp');
+      const vEl = document.getElementById('weightValInp');
+      const d = (dEl && dEl.value.trim()) ? dEl.value.trim() : new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
+      const v = Number(vEl ? vEl.value : 0);
+      if (!isFinite(v) || v < 40 || v > 150) { showToast('Введи корректный вес'); return; }
+      if (!state.weights.length && !state.weightStart) state.weightStart = v;
+      state.weights.push({ d: d, v: v });
+      if (vEl) vEl.value = '';
+      save(); renderWeight(); renderHealthAndDay();
+      showToast('Замер веса добавлен');
+    }
+
+    function renderProtein() {
+      try {
+        const log = getDayLog(activeDateKey);
+        const val = Math.max(0, Math.min(250, Number(log.protein) || 0));
+        const pct = Math.min(100, Math.round((val / 105) * 100));
+        const badge = document.getElementById('proteinBadge');
+        const bar = document.getElementById('proteinBar');
+        const inp = document.getElementById('proteinInp');
+        const kProt = document.getElementById('bodyKpiProt');
+        if (badge) {
+          badge.textContent = val + ' / 105 г (' + pct + '%)';
+          badge.className = 'badge ' + (val >= 105 ? 'b-ok' : val >= 60 ? 'b-wait' : 'b-vio');
+        }
+        if (bar) bar.style.width = pct + '%';
+        if (inp) inp.value = val;
+        if (kProt) {
+          kProt.textContent = val + ' / 105';
+          kProt.style.color = val >= 105 ? 'var(--emerald)' : 'var(--violet)';
+        }
+      } catch (err) { console.error('renderProtein:', err); }
+    }
+    function addProtein(delta) {
+      const log = getDayLog(activeDateKey);
+      log.protein = Math.max(0, Math.min(250, (Number(log.protein) || 0) + delta));
+      save(); renderProtein(); renderHealthAndDay();
+    }
+    function setProtein(v) {
+      const log = getDayLog(activeDateKey);
+      log.protein = Math.max(0, Math.min(250, Number(v) || 0));
+      save(); renderProtein(); renderHealthAndDay();
+    }
+
+    function renderProgPhotos() {
+      try {
+        const g = document.getElementById('progPhotosGrid');
+        if (!g) return;
+        if (!state.progPhotos.length) {
+          g.innerHTML = '<div class="sub-box muted" style="padding:22px; text-align:center; grid-column:1/-1;">Загрузи фото «Было», «В процессе» или «Стало», чтобы видеть реальный прогресс рядом с графиком.</div>';
+          return;
+        }
+        g.innerHTML = state.progPhotos.map(function (p) {
+          return '<div class="photo-card">' +
+                 '<img src="' + p.img + '" alt="' + esc(p.stage) + '" onclick="openLightbox(\'' + p.id + '\')" />' +
+                 '<div class="between" style="padding:8px 10px; font-size:11.5px;">' +
+                 '<div><strong>' + esc(p.stage) + '</strong><div class="muted" style="font-size:10px;">' + esc(p.date || '') + (p.weight ? ' • ' + esc(p.weight) + ' кг' : '') + '</div></div>' +
+                 '<button class="btn-ghost" onclick="delProgPhoto(\'' + p.id + '\')" style="padding:2px 7px;">×</button></div></div>';
+        }).join('');
+      } catch (err) { console.error('renderProgPhotos:', err); }
+    }
+    function uploadProgPhotos(e) {
+      const files = Array.from(e.target.files || []);
+      const stage = document.getElementById('progStage').value;
+      const date = document.getElementById('progDate').value.trim();
+      const weight = document.getElementById('progWeight').value.trim();
+      files.forEach(function (f) {
+        const r = new FileReader();
+        r.onload = function (ev) {
+          const img = new Image();
+          img.onload = function () {
+            const c = document.createElement('canvas');
+            const sc = Math.min(1, 820 / Math.max(img.width, img.height));
+            c.width = Math.round(img.width * sc);
+            c.height = Math.round(img.height * sc);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            state.progPhotos.push({ id: 'p_' + Date.now() + Math.random().toString(16).slice(2), stage: stage, date: date, weight: weight, img: c.toDataURL('image/jpeg', 0.76) });
+            save(); renderProgPhotos();
+          };
+          img.src = ev.target.result;
+        };
+        r.readAsDataURL(f);
+      });
+      e.target.value = '';
+    }
+    function openLightbox(id) {
+      const p = state.progPhotos.find(function (x) { return x.id === id; });
+      if (!p) return;
+      document.getElementById('lbImg').src = p.img;
+      document.getElementById('lbCaption').textContent = p.stage + (p.date ? ' • ' + p.date : '') + (p.weight ? ' • ' + p.weight + ' кг' : '');
+      openModal('lightboxModal');
+    }
+    function delProgPhoto(id) {
+      state.progPhotos = state.progPhotos.filter(function (x) { return x.id !== id; });
+      save(); renderProgPhotos();
+    }
+
+    /* ==========================================================================
+       5. DREAMS CAROUSEL & VISION BOARD (3-LAYER IMAGE LOADER)
+       ========================================================================== */
+    function getDreamSrc(d) {
+      return (state.dreamPhotos && state.dreamPhotos[d.id]) ? state.dreamPhotos[d.id] : d.file;
+    }
+
+    function renderHomeDreams() {
+      try {
+        const box = document.getElementById('homeDreamBox');
+        const thumbs = document.getElementById('homeDreamThumbs');
+        if (!box || !thumbs) return;
+        const n = DREAMS.length;
+        const idx = ((slideIdx % n) + n) % n;
+        const d = DREAMS[idx];
+        const hasCustom = Boolean(state.dreamPhotos && state.dreamPhotos[d.id]);
+        const src = getDreamSrc(d);
+
+        box.innerHTML =
+          '<div class="dream-fb" style="background:' + d.gradient + ';">' +
+            '<span class="dream-fb-icon">' + d.icon + '</span>' +
+            '<span class="dream-fb-title">' + esc(d.title) + '</span>' +
+            '<span class="dream-fb-sub">' + esc(d.subtitle) + '</span>' +
+            '<span class="dream-fb-hint">Файл рядом: <code>' + esc(d.file) + '</code></span>' +
+          '</div>' +
+          '<img class="dream-img" src="' + esc(src) + '" alt="' + esc(d.title) + '" onerror="this.style.display=\'none\'" />' +
+          '<div class="dream-overlay">' +
+            '<div style="min-width:0;">' +
+              '<div style="font-size:13.5px; font-weight:800; line-height:1.2;">' + esc(d.title) + '</div>' +
+              '<div style="font-size:10.5px; opacity:0.85;">' + esc(d.subtitle) + '</div>' +
+            '</div>' +
+            '<div class="row" style="gap:5px; flex-shrink:0;">' +
+              (hasCustom ? '<button class="btn-reset-chip" onclick="resetDreamPhoto(\'' + d.id + '\')" title="Сбросить к файлу">↺</button>' : '') +
+              '<label class="btn-upload-chip">📷 Фото<input type="file" accept="image/*" style="display:none;" onchange="uploadDreamPhoto(event,\'' + d.id + '\')" /></label>' +
+            '</div>' +
+          '</div>';
+
+        thumbs.innerHTML = DREAMS.map(function (item, i) {
+          const tSrc = getDreamSrc(item);
+          return '<button class="thumb-btn ' + (i === idx ? 'active' : '') + '" onclick="setSlide(' + i + ')" title="' + esc(item.title) + '">' +
+                   '<span class="thumb-fb" style="background:' + item.gradient + ';">' + (i + 1) + '</span>' +
+                   '<img class="thumb-img" src="' + esc(tSrc) + '" alt="' + esc(item.title) + '" onerror="this.style.display=\'none\'" />' +
+                 '</button>';
+        }).join('');
+      } catch (err) { console.error('renderHomeDreams:', err); }
+    }
+
+    function renderVisionGrid() {
+      try {
+        const grid = document.getElementById('visionGrid');
+        if (!grid) return;
+        grid.innerHTML = DREAMS.map(function (d) {
+          const hasCustom = Boolean(state.dreamPhotos && state.dreamPhotos[d.id]);
+          const src = getDreamSrc(d);
+          return '<div class="card" style="padding:0; overflow:hidden;">' +
+                   '<div class="dream-stage" style="height:220px; border:none; border-radius:0;">' +
+                     '<div class="dream-fb" style="background:' + d.gradient + ';">' +
+                       '<span class="dream-fb-icon">' + d.icon + '</span>' +
+                       '<span class="dream-fb-title">' + esc(d.title) + '</span>' +
+                       '<span class="dream-fb-sub">' + esc(d.subtitle) + '</span>' +
+                       '<span class="dream-fb-hint">Файл рядом с index.html: <code>' + esc(d.file) + '</code></span>' +
+                     '</div>' +
+                     '<img class="dream-img" src="' + esc(src) + '" alt="' + esc(d.title) + '" onerror="this.style.display=\'none\'" />' +
+                     '<div class="dream-overlay">' +
+                       '<span></span>' +
+                       '<div class="row" style="gap:6px;">' +
+                         (hasCustom ? '<button class="btn-reset-chip" onclick="resetDreamPhoto(\'' + d.id + '\')">↺ К файлу</button>' : '') +
+                         '<label class="btn-upload-chip">📷 Загрузить фото<input type="file" accept="image/*" style="display:none;" onchange="uploadDreamPhoto(event,\'' + d.id + '\')" /></label>' +
+                       '</div>' +
+                     '</div>' +
+                   '</div>' +
+                   '<div style="padding:12px 14px;">' +
+                     '<div style="font-size:14px; font-weight:800;">' + esc(d.title) + '</div>' +
+                     '<div class="muted" style="font-size:11.5px; margin-top:2px;">' + esc(d.subtitle) + '</div>' +
+                   '</div>' +
+                 '</div>';
+        }).join('');
+      } catch (err) { console.error('renderVisionGrid:', err); }
+    }
+
+    function moveSlide(delta) {
+      slideIdx = ((slideIdx + delta) % DREAMS.length + DREAMS.length) % DREAMS.length;
+      renderHomeDreams();
+      startDreamAutoRotate();
+    }
+
+    function setSlide(idx) {
+      slideIdx = ((idx % DREAMS.length) + DREAMS.length) % DREAMS.length;
+      renderHomeDreams();
+      startDreamAutoRotate();
+    }
+
+    function startDreamAutoRotate() {
+      clearInterval(window._dreamRotateTimer);
+      window._dreamRotateTimer = setInterval(function () {
+        slideIdx = (slideIdx + 1) % DREAMS.length;
+        renderHomeDreams();
+      }, 120000);
+    }
+
+    function uploadDreamPhoto(e, id) {
+      const f = e && e.target && e.target.files ? e.target.files[0] : null;
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = function (ev) {
+        const img = new Image();
+        img.onload = function () {
+          try {
+            const c = document.createElement('canvas');
+            const sc = Math.min(1, 900 / Math.max(img.width, img.height));
+            c.width = Math.round(img.width * sc);
+            c.height = Math.round(img.height * sc);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            if (!state.dreamPhotos || typeof state.dreamPhotos !== 'object') state.dreamPhotos = {};
+            state.dreamPhotos[id] = c.toDataURL('image/jpeg', 0.78);
+            save();
+            renderHomeDreams();
+            renderVisionGrid();
+            showToast('Фото мечты сохранено');
+          } catch (err) {
+            showToast('Ошибка при сохранении фото');
+          }
+        };
+        img.src = ev.target.result;
+      };
+      r.readAsDataURL(f);
+      e.target.value = '';
+    }
+
+    function resetDreamPhoto(id) {
+      if (state.dreamPhotos && state.dreamPhotos[id]) {
+        delete state.dreamPhotos[id];
+        save();
+        renderHomeDreams();
+        renderVisionGrid();
+        showToast('Сброшено к локальному файлу');
+      }
+    }
+
+    /* ==========================================================================
+       INIT
+       ========================================================================== */
+    function renderAll() {
+      applyTheme();
+      renderGreeting();
+      renderSleep();
+      renderWheel();
+      renderFinRings();
+      renderHealthAndDay();
+      renderHomeDreams();
+      renderDebts();
+      renderGame();
+      renderLedger();
+      renderGoals();
+      renderWeight();
+      renderProtein();
+      renderProgPhotos();
+      renderVisionGrid();
+    }
+
+    window.NataliBridge = {
+      STORAGE_KEY: STORAGE_KEY,
+      getState: function () { return state; },
+      getLoans: function () { return LOANS; },
+      getLedgerMonths: function () { return LEDGER_MONTHS; },
+      getActiveDateKey: function () { return activeDateKey; },
+      getDayLog: getDayLog,
+      renderAll: renderAll,
+      showToast: showToast,
+      onSave: function (fn) { if (typeof fn === 'function') _saveListeners.push(fn); },
+      onDateChange: function (fn) { if (typeof fn === 'function') _dateListeners.push(fn); },
+      resetToBlankState: function () {
+        window._suppressSyncSave = true;
+        try {
+          state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+          LOANS.forEach(function (l, idx) {
+            l.name = idx === 3 ? 'Рассрочка' : ('Кредит ' + (idx + 1));
+            l.rate = '0%';
+            l.apr = 0;
+            l.start = 0;
+            l.basePay = 0;
+          });
+          localStorage.removeItem(STORAGE_KEY);
+          renderAll();
+        } finally {
+          window._suppressSyncSave = false;
+        }
+      },
+      applyExternalState: function (patch, opts) {
+        const options = opts || {};
+        if (patch && typeof patch === 'object') {
+          const skipKeys = { clientId: 1, updatedAt: 1 };
+          Object.keys(patch).forEach(function (k) {
+            if (!skipKeys[k] && patch[k] !== undefined) {
+              state[k] = patch[k];
+            }
+          });
+          if (Array.isArray(patch.loans)) {
+            syncLoansFromState({ loans: patch.loans });
+          }
+        }
+        window._suppressSyncSave = !options.triggerCloud;
+        try {
+          if (options.persistLocal !== false) save();
+        } finally {
+          window._suppressSyncSave = false;
+        }
+        renderAll();
+      }
+    };
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () {
+        renderAll();
+        startDreamAutoRotate();
+      });
+    } else {
+      renderAll();
+      startDreamAutoRotate();
+    }
+  </script>
+  <script src="config.js"></script>
+  <script type="module" src="sync.js"></script>
+</body>
+</html>

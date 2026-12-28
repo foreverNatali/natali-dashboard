@@ -1,0 +1,26 @@
+rules_version = '2';
+
+// В реальном проекте Firebase здесь прописаны email и UID владельца (в публичном репозитории оставлены заглушки)
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isVerifiedOwner(userId) {
+      return request.auth != null
+             && request.auth.uid == userId
+             && request.auth.uid == '__OWNER_UID_CONFIGURED_IN_FIREBASE__'
+             && request.auth.token.email_verified == true
+             && request.auth.token.email == '__OWNER_EMAIL_CONFIGURED_IN_FIREBASE__';
+    }
+
+    match /users/{userId}/{allPaths=**} {
+      allow read: if isVerifiedOwner(userId);
+      allow write: if isVerifiedOwner(userId)
+                   && (request.resource == null
+                       || (request.resource.size < 5 * 1024 * 1024
+                           && request.resource.contentType.matches('image/.*')));
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
