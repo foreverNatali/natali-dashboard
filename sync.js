@@ -622,6 +622,20 @@ function findHeaders(rows, required) {
 }
 function safeLabel(v) { return String(v ?? '').trim().replace(/[<>&"'\x00-\x1f]/g, '').slice(0, 120); }
 
+const BUDGET_GROUPS = ['Доходы','Обязательные','Базовые','Управляемые','Развлечения','Переменные'];
+function budgetGroup(src) {
+  return BUDGET_GROUPS.find(g=>normalizeLabel(g)===normalizeLabel(src)) || safeLabel(src);
+}
+function budgetName(name) {
+  const clean=safeLabel(name);
+  // A former spelling of the same computer-equipment category.
+  return normalizeLabel(clean)==='техника для компьютера, шнуры и тд' ? 'техника для компьютера, шнуры, аппараты и тд' : clean;
+}
+function budgetKey(group,name) { return normalizeLabel(group)+'|'+normalizeLabel(name); }
+function budgetId(key) {
+  // Stable across months and devices, with no executable characters.
+  return 'b_'+Array.from(key,c=>c.codePointAt(0).toString(36)).join('_');
+}
 function parseTransactions(rows, income) {
   const header = findHeaders(rows, { date:['дата'], source:['источник'], amount:['сумма'], ...(!income ? { category:['подкатегория'] } : {}) });
   if (!header) throw new Error('Не найдены столбцы ' + (income ? 'доходов' : 'расходов'));
@@ -632,12 +646,11 @@ function parseTransactions(rows, income) {
     const src = safeLabel(row[cols.source]);
     if (!date || amount === null || !src || /^(итого|всего)/i.test(src)) continue;
     const month = date.slice(0, 7);
-    const group = income ? 'Доходы' : normalizeLabel(src) === 'обязательные' ? 'Обязательные' : normalizeLabel(src) === 'базовые' ? 'Базовые' : 'Управляемые';
-    const category = income ? (/зарплат|преми/i.test(src) ? 'Зарплата и премия' : 'Дополнительный доход') : (safeLabel(row[cols.category]) || src);
-    const label = !income && !['обязательные','базовые','управляемые'].includes(normalizeLabel(src)) && category !== src ? src + ': ' + category : category;
-    const key = group + '|' + normalizeLabel(label);
+    const group = income ? 'Доходы' : budgetGroup(src);
+    const name = income ? src : budgetName(row[cols.category] || src);
+    const key = budgetKey(group,name);
     const map = months[month] ||= new Map();
-    const existing = map.get(key) || { grp: group, name: label, fact: 0, inc: income };
+    const existing = map.get(key) || { grp: group, name, fact: 0, inc: income };
     existing.fact += amount;
     map.set(key, existing);
   }
@@ -647,36 +660,73 @@ function makeLedgerPatch(incomeRows, expenseRows, state, months) {
   const income = parseTransactions(incomeRows, true), expense = parseTransactions(expenseRows, false);
   const old = state.ledgerByMonth || {};
   const next = { ...old };
-  let count = 0;
-  for (const {key: month} of months) {
-    // Don't infer zero for missing or incomplete months; only reconcile covered months.
-    if (!income[month] || !expense[month]) continue;
-    const rows = new Map([...income[month], ...expense[month]]);
-    const prev = old[month] || [];
-    const updated = prev.map(it => {
-      const k = it.grp + '|' + normalizeLabel(it.name);
-      const source = rows.get(k);
-      rows.delete(k);
-      // Preserve budget plans and manual categories; sourced facts replace the previous month's snapshot.
-      const nextFact = source ? Math.round(source.fact * 100) / 100 : 0;
-      return { ...it, ...(it.factSource === 'sheets' ? {} : {factBeforeSheet: Number(it.fact) || 0}), fact: nextFact, factSource:'sheets' };
-    });
-    let index = 0;
-    const ids = new Set(updated.map(x => x.id));
-    for (const item of rows.values()) {
-      let id;
-      do { id = 'sheet' + (++index); } while (ids.has(id));
-      ids.add(id);
-      updated.push({ id, ...item, plan: 0, fact: Math.round(item.fact * 100) / 100, factSource:'sheets' });
+  const catalog=new Map();
+  for (const transactions of [income,expense]) for (const rows of Object.values(transactions))
+    for (const [k,item] of rows) if (!catalog.has(k)) catalog.set(k,{grp:item.grp,name:item.name,inc:item.inc});
+  // Old template rows were aggregated. Keep their plans, but transfer them to a
+  // corresponding spreadsheet category; never create a second row for the fact.
+  const legacy={
+    l1:['Доходы','зарплата'], l2:['Доходы','прочее'],
+    l3:['Обязательные','кредит'], l4:['Обязательные','квартплата'],
+    l5:['Базовые','продукты, бытовая химия'], l6:['Управляемые','косметика'],
+    l7:['Развлечения','рестораны, кафе'], l8:['Управляемые','одежда']
+  };
+  function canonical(it) {
+    if (legacy[it.id]) { const [grp,name]=legacy[it.id]; return {grp,name,inc:grp==='Доходы'}; }
+    let grp=budgetGroup(it.grp),name=budgetName(it.name);
+    // Migrate old importer labels such as "развлечения: рестораны, кафе".
+    const prefixed=name.match(/^(развлечения|переменные):\s*(.+)$/i);
+    if (prefixed) {grp=budgetGroup(prefixed[1]);name=budgetName(prefixed[2]);}
+    const k=budgetKey(grp,name), direct=catalog.get(k);
+    if (direct) return direct;
+    const matches=[...catalog.values()].filter(x=>x.inc===Boolean(it.inc)&&normalizeLabel(x.name)===normalizeLabel(name));
+    return matches.length===1 ? matches[0] : {grp,name,inc:Boolean(it.inc)};
+  }
+  for (const list of Object.values(old)) if (Array.isArray(list)) for (const it of list) {
+    const item=canonical(it), k=budgetKey(item.grp,item.name);
+    if (!catalog.has(k)&&(Number(it.plan)||Number(it.fact))) catalog.set(k,item);
+  }
+  if (!catalog.size) return {count:0,patch:{},note:'Бюджет: нет категорий в таблице'};
+  const order=(a,b)=>{
+    const rank=g=>BUDGET_GROUPS.includes(g)?BUDGET_GROUPS.indexOf(g):BUDGET_GROUPS.length;
+    return rank(a.grp)-rank(b.grp)||a.grp.localeCompare(b.grp,'ru')||a.name.localeCompare(b.name,'ru');
+  };
+  let count=0;
+  for (const {key:month} of months) {
+    const prev=Array.isArray(old[month])?old[month]:(month==='2026-12'&&Array.isArray(state.ledger)?state.ledger:[]);
+    const rows=new Map([...(income[month]||[]),...(expense[month]||[])]);
+    const result=new Map([...catalog].map(([k,item])=>[k,{id:budgetId(k),...item,plan:0,fact:0}]));
+    for (const it of prev) {
+      const item=canonical(it),k=budgetKey(item.grp,item.name);
+      if (!result.has(k)) {
+        // Preserve any genuinely unmatched nonempty manual row.
+        if (!Number(it.plan)&&!Number(it.fact)) continue;
+        result.set(k,{id:budgetId(k),...item,plan:0,fact:0});
+      }
+      const target=result.get(k);
+      target.plan+=Number(it.plan)||0;
+      target.fact+=Number(it.fact)||0;
+      if (it.factSource) target.factSource=it.factSource;
+      if (it.factBeforeSheet!==undefined) target.factBeforeSheet=(target.factBeforeSheet||0)+(Number(it.factBeforeSheet)||0);
+      if (Array.isArray(it.legacyPlanParts)) target.legacyPlanParts=[...(target.legacyPlanParts||[]),...it.legacyPlanParts];
+      if (legacy[it.id]&&Number(it.plan)) target.legacyPlanParts=[...(target.legacyPlanParts||[]),{name:it.name,amount:Number(it.plan)}];
     }
-    const groupOrder = ['Доходы','Обязательные','Базовые','Управляемые'];
-    updated.sort((a,b) => groupOrder.indexOf(a.grp) - groupOrder.indexOf(b.grp));
-    if (updated.length > 150) throw new Error('Слишком много категорий в бюджете');
-    next[month] = updated;
+    for (const [k,item] of result) {
+      item.plan=Math.round(item.plan*100)/100;
+      const covered=item.inc?Boolean(income[month]):Boolean(expense[month]);
+      if (covered) {
+        if (item.factSource!=='sheets'&&item.factBeforeSheet===undefined&&item.fact) item.factBeforeSheet=item.fact;
+        item.fact=Math.round((rows.get(k)?.fact||0)*100)/100;
+        item.factSource='sheets';
+      } else item.fact=Math.round(item.fact*100)/100;
+    }
+    const updated=[...result.values()].sort(order);
+    if (updated.length>150) throw new Error('Слишком много категорий в бюджете');
+    next[month]=updated;
     count++;
   }
-  const active = months[state.ledgerMonthIdx]?.key;
-  return { count, patch: count ? { ledgerByMonth: next, ...(active && next[active] ? { ledger: next[active] } : {}) } : {} };
+  const active=months[state.ledgerMonthIdx]?.key;
+  return {count,patch:{ledgerByMonth:next,...(active&&next[active]?{ledger:next[active]}:{})}};
 }
 function makeBankPatch(rows, currentLoans, state) {
   const header = findHeaders(rows, { name:['банк'], rate:['%','ставка'], balance:['остаток'], payment:['ежемесячной платеж','ежемесячный платеж'] });

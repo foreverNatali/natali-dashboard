@@ -744,6 +744,8 @@
     .tbl tr.grp-inc td { background: rgba(94, 234, 212, 0.09); color: #99f6e4; border-left: 3px solid #2dd4bf; }
     .tbl tr.grp-mand td { background: rgba(185, 28, 28, 0.14); color: #fca5a5; border-left: 3px solid #b91c1c; }
     .tbl tr.grp-base td { background: rgba(147, 197, 253, 0.09); color: #bfdbfe; border-left: 3px solid #60a5fa; }
+    .tbl tr.grp-fun td { background: rgba(192, 132, 252, 0.10); color: #e9d5ff; border-left: 3px solid #a855f7; }
+    html[data-theme="light"] .tbl tr.grp-fun td { color: #7e22ce; }
     .tbl tr.grp-ctrl td { background: rgba(252, 211, 77, 0.09); color: #fde68a; border-left: 3px solid #eab308; }
     html[data-theme="light"] .tbl tr.grp-inc td { color: #0f766e; }
     html[data-theme="light"] .tbl tr.grp-mand td { color: #991b1b; }
@@ -1171,7 +1173,7 @@
           <div class="card-head wrap">
             <div>
               <h2 style="font-size:18px; font-weight:800;">Доходы и расходы</h2>
-              <p class="muted" style="font-size:12px;">Компактная таблица • Сравнение с прошлым месяцем и структура трат</p>
+              <p class="muted" style="font-size:12px;">План на выбранный месяц • Факт из Google Таблицы</p>
             </div>
             <div class="row wrap" style="gap:8px;">
               <div class="day-pill">
@@ -1187,17 +1189,17 @@
             <div class="dkpi">
               <div class="dkpi-l">Доходы</div>
               <div id="ledIncVal" class="dkpi-v" style="color:var(--emerald);">0 ₽</div>
-              <div id="ledIncCmp" class="dkpi-s">—</div>
+              <div id="ledIncPlan" class="dkpi-s">План: —</div><div id="ledIncCmp" class="dkpi-s">—</div>
             </div>
             <div class="dkpi">
               <div class="dkpi-l">Расходы</div>
               <div id="ledExpVal" class="dkpi-v" style="color:var(--rose);">0 ₽</div>
-              <div id="ledExpCmp" class="dkpi-s">—</div>
+              <div id="ledExpPlan" class="dkpi-s">План: —</div><div id="ledExpCmp" class="dkpi-s">—</div>
             </div>
             <div class="dkpi">
               <div class="dkpi-l">Остаток</div>
               <div id="ledNetVal" class="dkpi-v" style="color:var(--violet);">0 ₽</div>
-              <div id="ledNetCmp" class="dkpi-s">—</div>
+              <div id="ledNetPlan" class="dkpi-s">План: —</div><div id="ledNetCmp" class="dkpi-s">—</div>
             </div>
           </div>
 
@@ -1695,7 +1697,10 @@
       { key: '2027-06', label: 'Июн 2027' },
       { key: '2027-07', label: 'Июл 2027' },
       { key: '2027-08', label: 'Авг 2027' },
-      { key: '2027-09', label: 'Сен 2027' }
+      { key: '2027-09', label: 'Сен 2027' },
+      { key: '2027-10', label: 'Окт 2027' },
+      { key: '2027-11', label: 'Ноя 2027' },
+      { key: '2027-12', label: 'Дек 2027' }
     ];
     if (typeof state.ledgerMonthIdx !== 'number') state.ledgerMonthIdx = 3;
     if (!state.ledgerByMonth || typeof state.ledgerByMonth !== 'object') state.ledgerByMonth = {};
@@ -2654,8 +2659,9 @@
       const m = LEDGER_MONTHS[idx];
       if (!m) return [];
       if (!state.ledgerByMonth[m.key]) {
-        state.ledgerByMonth[m.key] = DEFAULT_STATE.ledger.map(function (it) {
-          return Object.assign({}, it, { fact: 0 });
+        const catalog = Object.values(state.ledgerByMonth).find(rows => Array.isArray(rows) && rows.some(it=>String(it.id).startsWith('b_')));
+        state.ledgerByMonth[m.key] = (catalog || DEFAULT_STATE.ledger).map(function (it) {
+          return {id:it.id,grp:it.grp,name:it.name,inc:it.inc,plan:0,fact:0};
         });
       }
       return state.ledgerByMonth[m.key];
@@ -2681,24 +2687,28 @@
         if (pBtn) pBtn.disabled = idx <= 0;
         if (nBtn) nBtn.disabled = idx >= LEDGER_MONTHS.length - 1;
 
-        let incF = 0, expF = 0, lastGrp = '';
+        let incF = 0, expF = 0, incP = 0, expP = 0, lastGrp = '';
         const grpClassMap = {
           'Доходы': 'grp grp-inc',
           'Обязательные': 'grp grp-mand',
           'Базовые': 'grp grp-base',
-          'Управляемые': 'grp grp-ctrl'
+          'Управляемые': 'grp grp-ctrl',
+          'Развлечения': 'grp grp-fun',
+          'Переменные': 'grp grp-ctrl'
         };
         const body = document.getElementById('ledgerBody');
         if (body) {
           body.innerHTML = list.map(function (it) {
             if (it.id === 'l1') it.name = 'Зарплата и премия';
             if (it.id === 'l2') it.name = 'Дополнительный доход';
-            if (it.inc) incF += Number(it.fact) || 0; else expF += Number(it.fact) || 0;
+            if (it.inc) { incF += Number(it.fact) || 0; incP += Number(it.plan) || 0; } else { expF += Number(it.fact) || 0; expP += Number(it.plan) || 0; }
             const diff = it.inc ? (it.fact - it.plan) : (it.plan - it.fact);
             const gCls = grpClassMap[it.grp] || 'grp';
-            const grpRow = it.grp !== lastGrp ? '<tr class="' + gCls + '"><td colspan="4">' + it.grp + '</td></tr>' : '';
+            const grpRow = it.grp !== lastGrp ? '<tr class="' + gCls + '"><td colspan="4">' + esc(it.grp) + '</td></tr>' : '';
             lastGrp = it.grp;
-            return grpRow + '<tr><td style="padding-left:14px;">' + esc(it.name) + '</td>' +
+            const migration = Array.isArray(it.legacyPlanParts) && it.legacyPlanParts.length
+              ? 'Перенесён прежний общий план: '+it.legacyPlanParts.map(p=>p.name+' — '+fmtDec(p.amount)+' ₽').join('; ') : '';
+            return grpRow + '<tr><td style="padding-left:14px;"'+(migration?' title="'+esc(migration)+'"':'')+'>' + esc(it.name) + (migration?' <span class="muted" title="'+esc(migration)+'">ⓘ</span>':'') + '</td>'  +
                    '<td><input class="num-inp" type="text" inputmode="decimal" value="' + fmtDec(it.plan) + '" onchange="updLedger(\'' + it.id + '\',\'plan\',this.value)" onfocus="this.select()" /></td>' +
                    '<td><input class="num-inp" type="text" inputmode="decimal" value="' + fmtDec(it.fact) + '" onchange="updLedger(\'' + it.id + '\',\'fact\',this.value)" onfocus="this.select()" /></td>' +
                    '<td style="font-weight:700; white-space:nowrap; color:' + (diff >= 0 ? 'var(--emerald)' : 'var(--rose)') + ';">' + (diff >= 0 ? '+' : '') + fmt(diff) + ' ₽</td></tr>';
@@ -2724,6 +2734,9 @@
           nb.textContent = 'Баланс: ' + (net >= 0 ? '+' : '') + fmt(net) + ' ₽';
           nb.className = 'badge ' + (net >= 0 ? 'b-ok' : 'b-warn');
         }
+        document.getElementById('ledIncPlan').textContent = 'План: '+fmt(incP)+' ₽';
+        document.getElementById('ledExpPlan').textContent = 'План: '+fmt(expP)+' ₽';
+        document.getElementById('ledNetPlan').textContent = 'План: '+fmt(incP-expP)+' ₽';
         document.getElementById('ledIncVal').textContent = fmt(incF) + ' ₽';
         document.getElementById('ledIncCmp').innerHTML = cmpTxt(incF, pInc, false);
         document.getElementById('ledExpVal').textContent = fmt(expF) + ' ₽';
@@ -2735,10 +2748,10 @@
 
         const barsBox = document.getElementById('expenseBarsBox');
         if (barsBox) {
-          const expItems = list.filter(function (it) { return !it.inc; }).sort(function (a, b) { return (Number(b.fact) || 0) - (Number(a.fact) || 0); });
+          const expItems = list.filter(function (it) { return !it.inc && Number(it.fact)!==0; }).sort(function (a, b) { return (Number(b.fact) || 0) - (Number(a.fact) || 0); });
           const maxExp = Math.max(1, expItems.reduce(function (m, it) { return Math.max(m, Number(it.fact) || 0); }, 0));
           const colors = ['#f43f5e', '#a855f7', '#38bdf8', '#f59e0b', '#ec4899', '#10b981'];
-          barsBox.innerHTML = expItems.map(function (it, i) {
+          barsBox.innerHTML = expItems.length ? expItems.map(function (it, i) {
             const val = Number(it.fact) || 0;
             const share = expF > 0 ? Math.round((val / expF) * 100) : 0;
             const w = Math.max(val > 0 ? 4 : 0, Math.round((val / maxExp) * 100));
@@ -2753,14 +2766,14 @@
                    '<span style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + esc(it.name) + '</span>' +
                    '<span style="white-space:nowrap; font-weight:700;">' + fmt(val) + ' ₽ <span class="muted">(' + share + '%)</span>' + diffBadge + '</span></div>' +
                    '<div class="exp-bar-track"><div class="exp-bar-fill" style="width:' + w + '%; background:' + col + ';"></div></div></div>';
-          }).join('');
+          }).join('') : '<span class="muted">Пока нет фактических расходов за этот месяц</span>';
         }
       } catch (err) { console.error('renderLedger:', err); }
     }
     function updLedger(id, field, val) {
       const list = getMonthLedger(state.ledgerMonthIdx);
       const it = list.find(function (x) { return x.id === id; });
-      if (it) { it[field] = parseNumInput(val); if (field === 'fact') it.factSource = 'manual'; save(); renderLedger(); }
+      if (it && ['plan','fact'].includes(field)) { it[field] = parseNumInput(val); if (field === 'fact') it.factSource = 'manual'; else delete it.legacyPlanParts; save(); renderLedger(); }
     }
 
     /* ==========================================================================
@@ -3328,6 +3341,6 @@
     }
   </script>
   <script src="config.js"></script>
-  <script type="module" src="sync.js?v=balance-3"></script>
+  <script type="module" src="sync.js?v=ledger-4"></script>
 </body>
 </html>
