@@ -27,7 +27,7 @@ jobs:
       - name: Prepare allowlisted static files only
         run: |
           mkdir -p _site
-          cp index.html config.js sync.js sequoia.jpg yellowstone.jpg geyser.jpg lincoln.jpg visa.jpg _site/
+          cp index.html config.js sync.js sequoia.jpg yellowstone.jpg geyser.jpg lincoln.jpg visa.jpg oura-privacy.html oura-terms.html _site/
           touch _site/.nojekyll
 
       - name: Setup Pages
