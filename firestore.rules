@@ -243,6 +243,18 @@ service cloud.firestore {
       }
     }
 
+    // Private read-only Planner integration cache (owner only).
+    match /users/{userId}/plannerIntegration/settings {
+      allow get: if isVerifiedOwner(userId);
+      allow create, update: if isVerifiedOwner(userId) &&
+        request.resource.data.keys().hasOnly(['sourceId', 'snapshotJson', 'updatedAt']) &&
+        request.resource.data.keys().hasAll(['sourceId', 'snapshotJson', 'updatedAt']) &&
+        request.resource.data.sourceId is string &&
+        (request.resource.data.sourceId == '' || request.resource.data.sourceId.matches('^[A-Za-z0-9_-]{15,100}$')) &&
+        request.resource.data.snapshotJson is string && request.resource.data.snapshotJson.size() <= 200000 &&
+        request.resource.data.updatedAt is int && request.resource.data.updatedAt >= 0;
+    }
+
     // Default deny for all other collections and paths
     match /{document=**} {
       allow read, write: if false;

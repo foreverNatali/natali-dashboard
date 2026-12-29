@@ -512,7 +512,7 @@
     /* Equalizer & Habits */
     .eq-grid {
       display: grid;
-      grid-template-columns: repeat(10, 1fr);
+      grid-template-columns: repeat(7, minmax(0, 1fr));
       gap: 4px;
       padding: 9px;
       background: var(--sub);
@@ -520,7 +520,11 @@
       border-radius: 14px;
       margin-bottom: 8px;
     }
-    .eq-col { display: flex; flex-direction: column-reverse; gap: 3px; cursor: pointer; }
+    .eq-col { display:flex; flex-direction:column; gap:3px; text-align:center; min-width:0; }
+    .eq-bars { display:flex; flex-direction:column-reverse; gap:3px; height:56px; }
+    .eq-bars .eq-cell { flex:1; min-height:2px; }
+    .eq-col.future { opacity:.45; }
+    .dream-img.dream-lincoln, .thumb-img.dream-lincoln { object-fit:contain; object-position:center; background:#14121f; }
     .eq-cell { height: 7px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); }
     html[data-theme="light"] .eq-cell { background: rgba(34, 28, 22, 0.12); }
     .eq-cell.on { background: var(--accent-grad); box-shadow: 0 0 8px rgba(168, 85, 247, 0.28); }
@@ -1079,12 +1083,13 @@
           <div class="card-head wrap" style="margin-bottom:8px;">
             <span class="card-title">⚡ Мой день & Привычки</span>
             <div class="row" style="gap:6px;">
-              <span id="undoneBadge" class="badge b-wait">Не сделано: 0</span>
-              <span class="muted" style="font-size:11px;">Энергия: <strong id="energyPct" style="color:var(--emerald);">80%</strong></span>
+              <span id="plannerProgress" class="badge b-wait">Цели недели: —</span>
             </div>
           </div>
-          <div id="eqGrid" class="eq-grid" title="Кликни по столбцу, чтобы изменить энергию"></div>
-          <div id="plannerWeek" class="stack" style="gap:5px;max-height:210px;overflow:auto;margin:8px 0;"></div>
+          <div id="eqGrid" class="eq-grid" aria-label="Выполнение привычек по дням недели"></div>
+          <div id="plannerWeek" class="stack" style="gap:6px;margin:8px 0;"></div>
+          <details style="margin-top:8px;"><summary class="muted" style="font-size:11px;cursor:pointer;">Локальные задачи (отдельно) <span id="undoneBadge"></span></summary>
+          <div style="margin-top:8px;">
           <div class="between" style="margin-bottom:8px;">
             <button id="taskFilterBtn" class="btn-ghost" onclick="toggleTaskFilter()" style="padding:3px 9px; font-size:11px;">Только не сделанные</button>
             <span class="muted" style="font-size:10.5px;">Локальные задачи дня</span>
@@ -1094,6 +1099,7 @@
             <input id="newTaskInp" class="input" style="flex:1;" type="text" placeholder="+ Добавить задачу на день..." onkeydown="if(event.key==='Enter') addDailyTask();" />
             <button class="btn-primary" onclick="addDailyTask()">+</button>
           </div>
+          </div></details>
         </div>
 
         <!-- 6. МЕЧТЫ & ИТОГИ ДНЯ -->
@@ -2386,21 +2392,6 @@
           wr.innerHTML = wh;
         }
 
-        // Equalizer
-        const eq = document.getElementById('eqGrid');
-        if (eq) {
-          const cols = log.energyCols;
-          const ePct = Math.round((cols.reduce(function (a, b) { return a + b; }, 0) / (cols.length * 6)) * 100);
-          log.energy = ePct;
-          const ep = document.getElementById('energyPct');
-          if (ep) ep.textContent = ePct + '%';
-          eq.innerHTML = cols.map(function (lv, ci) {
-            let cells = '';
-            for (let r = 1; r <= 6; r++) cells += '<div class="eq-cell ' + (r <= lv ? 'on' : '') + '"></div>';
-            return '<div class="eq-col" onclick="stepDayEnergy(' + ci + ')">' + cells + '</div>';
-          }).join('');
-        }
-
         // Habits
         renderPlannerWeek();
         const undoneCount = log.habits.filter(function (t) { return !t.done; }).length;
@@ -2432,31 +2423,51 @@
     }
 
     function renderPlannerWeek() {
-      const el=document.getElementById('plannerWeek');
-      if (!el) return;
+      const el=document.getElementById('plannerWeek'), eq=document.getElementById('eqGrid'), badge=document.getElementById('plannerProgress');
+      if (!el || !eq || !badge) return;
       const snap=window.plannerHabitSnapshot;
-      if (!snap) {
-        el.innerHTML='<span class="muted" style="font-size:11px;">Привычки Natali Planner: подключи таблицу в ☁️</span>';
-        return;
-      }
       const start=parseDateKey(activeDateKey);
       start.setDate(start.getDate()-((start.getDay()+6)%7));
       const dates=Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);return toDateKey(d);});
-      const today=getTodayKey();
-      const names=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
-      const layout='display:grid;grid-template-columns:minmax(0,1fr) repeat(7,22px) 36px;gap:3px;align-items:center;';
-      const visible=snap.habits.filter(h=>!h.created||h.created<=dates[6]);
-      let html='<div class="between wrap"><strong style="font-size:11px;">Natali Planner · неделя '+dates[0].slice(8)+'.'+dates[0].slice(5,7)+'–'+dates[6].slice(8)+'.'+dates[6].slice(5,7)+'</strong><span class="muted" style="font-size:10px;">'+(snap.stale?'Последние данные':'Только чтение')+'</span></div>';
-      html+='<div style="'+layout+'font-size:10px;text-align:center;"><span></span>'+names.map(n=>'<span>'+n+'</span>').join('')+'<span>Цель</span></div>';
-      for(const h of visible) {
-        const done=dates.filter(d=>snap.marks[d]?.[h.id]===true).length;
-        html+='<div style="'+layout+'font-size:11px;"><span style="overflow-wrap:anywhere;">'+esc(h.name)+'</span>'+dates.map(d=>{
-          const yes=snap.marks[d]?.[h.id]===true, applicable=d<=today&&(!h.created||d>=h.created);
+      const today=getTodayKey(), names=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+      const visible=snap?snap.habits.filter(h=>!h.created||h.created<=dates[6]):[];
+      const isDone=(h,d)=>d<=today&&(!h.created||h.created<=d)&&snap?.marks[d]?.[h.id]===true;
+      const range=dates[0].slice(8)+'.'+dates[0].slice(5,7)+'–'+dates[6].slice(8)+'.'+dates[6].slice(5,7);
+      const button='<button class="btn-ghost" style="font-size:11px;padding:4px 8px;" onclick="window.refreshPlannerHabits?.()">🔄 Обновить привычки</button>';
+      eq.innerHTML=dates.map((d,i)=>{
+        const eligible=visible.filter(h=>!h.created||h.created<=d);
+        const count=eligible.filter(h=>isDone(h,d)).length;
+        const future=d>today, known=!!snap&&!future;
+        const segments=Math.min(12,Math.max(1,visible.length||6));
+        const filled=known?Math.round(count/Math.max(1,visible.length)*segments):0;
+        return '<div class="eq-col '+(future?'future':'')+'" title="'+names[i]+' '+d+'"><div class="eq-bars">'+Array.from({length:segments},(_,j)=>'<div class="eq-cell '+(j<filled?'on':'')+'"></div>').join('')+'</div><strong style="font-size:11px;">'+names[i]+'</strong><span class="muted" style="font-size:10px;">'+(known?count+'/'+eligible.length:'—')+'</span></div>';
+      }).join('');
+      const footer='<div class="between wrap" style="gap:5px;">'+button+'<a href="https://natali-life-planner.web.app/#habits" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--violet);">Отметить в Natali Planner ↗</a></div>';
+      const status=window.plannerHabitStatus||'';
+      if(!snap) {
+        badge.textContent='Цели недели: —'; badge.className='badge b-wait';
+        el.innerHTML='<strong style="font-size:11px;">Natali Planner · '+range+'</strong><span class="muted" style="font-size:11px;">'+esc(status||'Загружаем привычки Natali Planner…')+'</span>'+footer;
+        return;
+      }
+      const totals=visible.map(h=>({h,done:dates.filter(d=>isDone(h,d)).length}));
+      const goal=totals.reduce((a,x)=>a+x.h.target,0), done=totals.reduce((a,x)=>a+Math.min(x.done,x.h.target),0);
+      const pct=goal?Math.round(done/goal*100):0;
+      badge.textContent=goal?'Цели: '+done+'/'+goal+' · '+pct+'%':'Нет целей';
+      badge.className='badge '+(goal&&done===goal?'b-ok':'b-wait');
+      const layout='display:grid;grid-template-columns:minmax(65px,1fr) repeat(7,minmax(14px,22px)) 34px;gap:3px;align-items:center;';
+      const updated=new Date(snap.updatedAt).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+      let html='<div class="between wrap"><strong style="font-size:11px;">Natali Planner · '+range+'</strong><span class="muted" style="font-size:10px;">'+(snap.stale?'Последние данные: ':'Обновлено: ')+esc(updated)+'</span></div>';
+      if(status) html+='<div class="muted" style="font-size:10px;">'+esc(status)+'</div>';
+      html+='<div style="height:5px;background:var(--sub);border-radius:5px;overflow:hidden;"><div style="height:100%;width:'+pct+'%;background:var(--accent-grad);"></div></div>';
+      html+='<div style="max-height:250px;overflow-y:auto;"><div style="'+layout+'font-size:10px;text-align:center;"><span></span>'+names.map(n=>'<span>'+n+'</span>').join('')+'<span>Цель</span></div>';
+      for(const {h,done} of totals) {
+        html+='<div style="'+layout+'font-size:11px;margin-top:4px;"><span style="overflow-wrap:anywhere;">'+esc(h.name)+'</span>'+dates.map(d=>{
+          const yes=isDone(h,d), applicable=d<=today&&(!h.created||d>=h.created);
           return '<span title="'+d+'" style="border-radius:5px;text-align:center;padding:3px 0;background:'+(yes?'var(--emerald)':'var(--sub)')+';color:'+(yes?'white':'var(--muted)')+';">'+(yes?'✓':applicable?'·':'—')+'</span>';
         }).join('')+'<span style="text-align:right;color:'+(done>=h.target?'var(--emerald)':'var(--muted)')+';">'+done+'/'+h.target+'</span></div>';
       }
       if (!visible.length) html+='<span class="muted" style="font-size:11px;">Нет активных привычек за эту неделю</span>';
-      el.innerHTML=html+'<a href="https://natali-life-planner.web.app/#habits" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--violet);">Отметить в Natali Planner ↗</a>';
+      el.innerHTML=html+'</div>'+footer;
     }
 
     function setDayWater(i) {
@@ -3178,7 +3189,7 @@
             '<span class="dream-fb-sub">' + esc(d.subtitle) + '</span>' +
             '<span class="dream-fb-hint">Файл рядом: <code>' + esc(d.file) + '</code></span>' +
           '</div>' +
-          '<img class="dream-img" src="' + esc(src) + '" alt="' + esc(d.title) + '" onerror="this.style.display=\'none\'" />' +
+          '<img class="dream-img' + (d.id === 'lincoln' ? ' dream-lincoln' : '') + '" src="' + esc(src) + '" alt="' + esc(d.title) + '" onerror="this.style.display=\'none\'" />' +
           '<div class="dream-overlay">' +
             '<div style="min-width:0;">' +
               '<div style="font-size:13.5px; font-weight:800; line-height:1.2;">' + esc(d.title) + '</div>' +
@@ -3194,7 +3205,7 @@
           const tSrc = getDreamSrc(item);
           return '<button class="thumb-btn ' + (i === idx ? 'active' : '') + '" onclick="setSlide(' + i + ')" title="' + esc(item.title) + '">' +
                    '<span class="thumb-fb" style="background:' + item.gradient + ';">' + (i + 1) + '</span>' +
-                   '<img class="thumb-img" src="' + esc(tSrc) + '" alt="' + esc(item.title) + '" onerror="this.style.display=\'none\'" />' +
+                   '<img class="thumb-img' + (item.id === 'lincoln' ? ' dream-lincoln' : '') + '" src="' + esc(tSrc) + '" alt="' + esc(item.title) + '" onerror="this.style.display=\'none\'" />' +
                  '</button>';
         }).join('');
       } catch (err) { console.error('renderHomeDreams:', err); }
@@ -3215,7 +3226,7 @@
                        '<span class="dream-fb-sub">' + esc(d.subtitle) + '</span>' +
                        '<span class="dream-fb-hint">Файл рядом с index.html: <code>' + esc(d.file) + '</code></span>' +
                      '</div>' +
-                     '<img class="dream-img" src="' + esc(src) + '" alt="' + esc(d.title) + '" onerror="this.style.display=\'none\'" />' +
+                     '<img class="dream-img' + (d.id === 'lincoln' ? ' dream-lincoln' : '') + '" src="' + esc(src) + '" alt="' + esc(d.title) + '" onerror="this.style.display=\'none\'" />' +
                      '<div class="dream-overlay">' +
                        '<span></span>' +
                        '<div class="row" style="gap:6px;">' +
@@ -3376,6 +3387,6 @@
     }
   </script>
   <script src="config.js"></script>
-  <script type="module" src="sync.js?v=sleep-habits-1"></script>
+  <script type="module" src="sync.js?v=planner-week-2"></script>
 </body>
 </html>

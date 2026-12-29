@@ -834,10 +834,72 @@ async function readSheetTabs(id, token, wanted) {
   if (ranges.length!==selected.length) throw new Error('Получены не все листы');
   return Object.fromEntries(selected.map(([title],i)=>[title,ranges[i].values || []]));
 }
-// Planner source stays private in this browser; never write to the old planner.
+// Planner integration is read-only in Sheets and private in the dashboard's Firebase.
 const PLANNER_SOURCE_KEY = 'natali_dashboard_planner_source_v1';
-function getPlannerSource() {
-  try { return localStorage.getItem(PLANNER_SOURCE_KEY) || ''; } catch(e) { return ''; }
+let plannerSettings=null, plannerUnsub=null, plannerPending=Promise.resolve(), plannerInFlight=null;
+function getPlannerSource() { return firebaseCtx.ownerVerified ? plannerSettings?.sourceId || '' : ''; }
+function plannerRef(uid) { return firebaseCtx.sdk.fsMod.doc(firebaseCtx.db,'users',uid,'plannerIntegration','settings'); }
+function plannerOwner(uid) { return firebaseCtx.ownerVerified && firebaseCtx.user?.uid===uid; }
+function applyPlannerSettings(data,uid) {
+  if (!plannerOwner(uid)) return;
+  plannerSettings=data || {sourceId:'',snapshotJson:'',updatedAt:0};
+  let snap=null;
+  try {
+    const parsed=JSON.parse(plannerSettings.snapshotJson || 'null');
+    if (parsed && Array.isArray(parsed.habits) && parsed.marks && typeof parsed.marks==='object') {
+      snap={...parsed,updatedAt:plannerSettings.updatedAt,stale:Date.now()-plannerSettings.updatedAt>15*60*1000};
+    }
+  } catch(e) {}
+  window.plannerHabitSnapshot=snap;
+  window.plannerHabitStatus=plannerSettings.sourceId ? (snap?'':'Нажми «Обновить привычки»') : 'Подключи таблицу Natali Planner в ☁️';
+  bridge.renderAll(); updateSyncModalUI();
+}
+async function loadPlannerSettings(uid) {
+  const {fsMod}=firebaseCtx.sdk, ref=plannerRef(uid);
+  try {
+    const remote=await fsMod.getDocFromServer(ref);
+    if (!plannerOwner(uid)) return;
+    if (remote.exists()) applyPlannerSettings(remote.data(),uid);
+    else {
+      let legacy=''; try { legacy=localStorage.getItem(PLANNER_SOURCE_KEY)||''; } catch(e) {}
+      if (/^[A-Za-z0-9_-]{15,100}$/.test(legacy)) {
+        const data=await fsMod.runTransaction(firebaseCtx.db,async tx=>{
+          const doc=await tx.get(ref);
+          if(doc.exists()) return doc.data();
+          const next={sourceId:legacy,snapshotJson:'',updatedAt:0}; tx.set(ref,next); return next;
+        });
+        applyPlannerSettings(data,uid);
+      } else applyPlannerSettings(null,uid);
+    }
+    if (!plannerOwner(uid)) return;
+    try { localStorage.removeItem(PLANNER_SOURCE_KEY); } catch(e) {}
+    if (plannerUnsub) plannerUnsub();
+    plannerUnsub=fsMod.onSnapshot(ref,snap=>{
+      if (plannerOwner(uid)&&!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites&&snap.exists()) {
+        const data=snap.data();
+        if (JSON.stringify(data)!==JSON.stringify(plannerSettings)) applyPlannerSettings(data,uid);
+      }
+    },()=>{});
+  } catch(e) {
+    if(plannerOwner(uid)) { window.plannerHabitStatus='Не удалось прочитать защищённые настройки привычек'; bridge.renderAll(); }
+  }
+}
+function savePlannerSource(value) {
+  const uid=firebaseCtx.user?.uid;
+  if (!plannerOwner(uid)) return Promise.resolve(false);
+  const id=extractSpreadsheetId(value);
+  if (id && !/^[A-Za-z0-9_-]{15,100}$/.test(id)) { bridge.showToast('Проверь ссылку Natali Planner'); return Promise.resolve(false); }
+  plannerPending=plannerPending.catch(()=>{}).then(async()=>{
+    if(!plannerOwner(uid)) return false;
+    if(id===getPlannerSource()) return true;
+    const data={sourceId:id,snapshotJson:'',updatedAt:0};
+    try {
+      await firebaseCtx.sdk.fsMod.setDoc(plannerRef(uid),data);
+      applyPlannerSettings(data,uid);
+      return true;
+    } catch(e) { bridge.showToast('Не удалось сохранить подключение привычек'); return false; }
+  });
+  return plannerPending;
 }
 function parsePlannerHabits(tabs) {
   const habits = new Map(), marks = Object.create(null);
@@ -858,12 +920,56 @@ function parsePlannerHabits(tabs) {
   return {habits:[...habits.values()].sort((a,b)=>a.order-b.order),marks};
 }
 async function syncPlannerHabits(id,token,uid) {
-  const tabs=await readSheetTabs(id,token,[['Привычки','E'],['История привычек','B']]);
-  if (!firebaseCtx.ownerVerified || firebaseCtx.user?.uid!==uid || getPlannerSource()!==id) return false;
-  window.plannerHabitSnapshot={...parsePlannerHabits(tabs),updatedAt:Date.now()};
-  bridge.renderAll();
-  return true;
+  if (!plannerOwner(uid) || getPlannerSource()!==id) return false;
+  if (plannerInFlight?.id===id && plannerInFlight.uid===uid) return plannerInFlight.promise;
+  const job={id,uid};
+  job.promise=(async()=>{
+    const tabs=await readSheetTabs(id,token,[['Привычки','E'],['История привычек','B']]);
+    if (!plannerOwner(uid) || getPlannerSource()!==id) return false;
+    const parsed=parsePlannerHabits(tabs);
+    // Retain full source history when possible; compact false values (absence means unchecked).
+    for (const [date,flags] of Object.entries(parsed.marks)) parsed.marks[date]=Object.fromEntries(Object.entries(flags).filter(([,v])=>v===true));
+    const updatedAt=Date.now(), snapshotJson=JSON.stringify(parsed);
+    if (snapshotJson.length>200000) throw new Error('История слишком велика для кеша');
+    const data={sourceId:id,snapshotJson,updatedAt};
+    const saved=await firebaseCtx.sdk.fsMod.runTransaction(firebaseCtx.db,async tx=>{
+      const ref=plannerRef(uid), remote=await tx.get(ref);
+      if(!remote.exists() || remote.data().sourceId!==id || !plannerOwner(uid)) return false;
+      if(remote.data().updatedAt>updatedAt) return false;
+      tx.set(ref,data); return true;
+    });
+    if (saved && plannerOwner(uid) && getPlannerSource()===id) applyPlannerSettings(data,uid);
+    return saved;
+  })().finally(()=>{if(plannerInFlight===job) plannerInFlight=null;});
+  plannerInFlight=job; return job.promise;
 }
+async function refreshPlannerHabits(interactive=false) {
+  const uid=firebaseCtx.user?.uid;
+  if(!plannerOwner(uid)) return false;
+  await plannerPending;
+  const id=getPlannerSource();
+  if(!id) { if(interactive) document.getElementById('syncHdrBtn')?.click(); return false; }
+  let token=getSavedGoogleToken();
+  if(!token && interactive) token=await startGoogleSignIn({forceSheetsConsent:true});
+  if(!token) {
+    window.plannerHabitStatus='Для обновления нужно разрешение Google';
+    bridge.renderAll(); return false;
+  }
+  try {
+    const ok=await syncPlannerHabits(id,token,uid);
+    if(ok&&interactive) bridge.showToast('Привычки обновлены из Natali Planner');
+    return ok;
+  } catch(e) {
+    if(plannerOwner(uid)) {
+      if(e.status===401||e.status===403) { inMemorySheetsToken=null; sessionStorage.removeItem(GSHEET_TOKEN_KEY); }
+      if(window.plannerHabitSnapshot) window.plannerHabitSnapshot.stale=true;
+      window.plannerHabitStatus='Не удалось обновить привычки: '+e.message;
+      bridge.renderAll(); if(interactive) bridge.showToast(window.plannerHabitStatus);
+    }
+    return false;
+  }
+}
+window.refreshPlannerHabits=()=>refreshPlannerHabits(true);
 let sheetsInFlight = false;
 async function syncGoogleSheets({silent=true,requestTokenIfMissing=false,nutritionOnly=false}={}) {
   if (!firebaseCtx.ownerVerified || sheetsInFlight) return false;
@@ -1273,6 +1379,7 @@ async function verifyOwnerAndStartSync(user) {
     updateSyncModalUI();
 
     attachRealtimeListeners(user);
+    await loadPlannerSettings(user.uid);
     if (getSavedGoogleToken()) syncGoogleSheets({silent:true,nutritionOnly:true});
     syncOura({ silent: true });
   } catch (err) {
@@ -1367,7 +1474,9 @@ function wipePrivateLocalCacheAndLock() {
   if (firebaseCtx.unsubPhotos) { firebaseCtx.unsubPhotos(); firebaseCtx.unsubPhotos = null; }
 
   firebaseCtx.ownerVerified = false;
-  window.plannerHabitSnapshot=null;
+  if (plannerUnsub) { plannerUnsub(); plannerUnsub=null; }
+  plannerSettings=null; plannerInFlight=null; plannerPending=Promise.resolve();
+  window.plannerHabitSnapshot=null; window.plannerHabitStatus='';
   try { localStorage.removeItem(PLANNER_SOURCE_KEY); } catch(e) {}
   syncStatus.cloudConnected = false;
   syncStatus.userEmail = '';
@@ -1633,7 +1742,7 @@ function updateSyncModalUI() {
       <input id="sheetIdInp" class="input" type="text" placeholder="Ссылка на таблицу финансов" value="${escAttr(sources.finance)}" />
       <input id="nutritionSheetInp" class="input" type="text" placeholder="Ссылка на таблицу Питание и тело" value="${escAttr(sources.nutrition)}" />
       <input id="plannerSheetInp" class="input" type="text" placeholder="Ссылка на таблицу Natali Planner (привычки)" value="${escAttr(getPlannerSource())}" />
-      <div class="muted" style="font-size:10px;">Привычки — только чтение; ссылка хранится на этом устройстве.</div>
+      <div class="muted" style="font-size:10px;">Привычки — только чтение; ссылка и отметки сохраняются в закрытом Firebase.</div>
     </div>
 
     <div class="sub-box stack" style="gap:8px;">
@@ -1671,16 +1780,18 @@ function updateSyncModalUI() {
   if (signOutBtn) signOutBtn.onclick = () => signOutAndWipe();
 
   const sheetsBtn = document.getElementById('syncSheetsNowBtn');
-  if (sheetsBtn) sheetsBtn.onclick = () => { if (savePrivateCloudSettings() !== false) syncGoogleSheets({ silent: false, requestTokenIfMissing: true }); };
+  if (sheetsBtn) sheetsBtn.onclick = async () => { if (savePrivateCloudSettings() !== false && (await savePlannerSource(document.getElementById('plannerSheetInp')?.value || '')) !== false) syncGoogleSheets({ silent: false, requestTokenIfMissing: true }); };
 
   const ouraBtn = document.getElementById('syncOuraNowBtn');
   if (ouraBtn) ouraBtn.onclick = () => { savePrivateCloudSettings(); syncOura({ silent: false }); };
 
-  ['sheetIdInp', 'nutritionSheetInp', 'plannerSheetInp', 'ouraUrlInp'].forEach((id) => {
+  ['sheetIdInp', 'nutritionSheetInp', 'ouraUrlInp'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.onchange = savePrivateCloudSettings;
   });
 
+  const plannerInp=document.getElementById('plannerSheetInp');
+  if(plannerInp) plannerInp.onchange=()=>savePlannerSource(plannerInp.value);
   const expBtn = document.getElementById('exportJsonBtn');
   if (expBtn) expBtn.onclick = exportBackupJson;
 
@@ -1704,17 +1815,6 @@ function savePrivateCloudSettings() {
     if ((st.spreadsheetId || '') !== nextSid) {
       st.spreadsheetId = nextSid;
       changed = true;
-    }
-  }
-  const plannerEl=document.getElementById('plannerSheetInp');
-  if (plannerEl) {
-    const id=extractSpreadsheetId(plannerEl.value);
-    if (id && !/^[\w-]{15,100}$/.test(id)) { bridge.showToast('Проверь ссылку Natali Planner'); return false; }
-    if (id!==getPlannerSource()) {
-      if (id) localStorage.setItem(PLANNER_SOURCE_KEY,id);
-      else localStorage.removeItem(PLANNER_SOURCE_KEY);
-      window.plannerHabitSnapshot=null;
-      bridge.renderAll();
     }
   }
   if (ouraEl) {
@@ -1805,11 +1905,11 @@ function bootstrap() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && firebaseCtx.ownerVerified) {
       executeTransactionalCloudPush();
-      const token=getSavedGoogleToken(), id=getPlannerSource();
-      if (token && id && !sheetsInFlight) syncPlannerHabits(id,token,firebaseCtx.user?.uid).catch(()=>{ if(window.plannerHabitSnapshot) { window.plannerHabitSnapshot.stale=true; bridge.renderAll(); } });
+      if (getPlannerSource() && !sheetsInFlight) refreshPlannerHabits(false);
     }
   });
 
+  setInterval(()=>{ if(document.visibilityState==='visible' && getPlannerSource() && getSavedGoogleToken() && !sheetsInFlight) refreshPlannerHabits(false); },5*60*1000);
   initAuthAndSync();
 }
 
