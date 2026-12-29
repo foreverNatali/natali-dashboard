@@ -38,11 +38,11 @@ function doPost(e) {
   };
 
   try {
-    var dsRes = UrlFetchApp.fetch('https://api.ouraring.com/v2/usercollection/daily_sleep?start_date=' + date + '&end_date=' + date, opts);
+    var dsRes = UrlFetchApp.fetch('https://api.ouraring.com/v2/usercollection/daily_sleep?start_date=' + prevDate + '&end_date=' + nextDate, opts);
     var slRes = UrlFetchApp.fetch('https://api.ouraring.com/v2/usercollection/sleep?start_date=' + prevDate + '&end_date=' + nextDate, opts);
-    var acRes = UrlFetchApp.fetch('https://api.ouraring.com/v2/usercollection/daily_activity?start_date=' + date + '&end_date=' + date, opts);
+    var acRes = UrlFetchApp.fetch('https://api.ouraring.com/v2/usercollection/daily_activity?start_date=' + prevDate + '&end_date=' + nextDate, opts);
 
-    if ([dsRes,slRes,acRes].some(function(res){return res.getResponseCode() !== 200;})) return jsonOut({ok:false,error:'Oura API не вернул все данные'});
+    if ([dsRes,slRes,acRes].every(function(res){return res.getResponseCode() !== 200;})) return jsonOut({ok:false,error:'Oura API не вернул данные'});
     var dsData = dsRes.getResponseCode() === 200 ? (JSON.parse(dsRes.getContentText()).data || []) : [];
     var slData = slRes.getResponseCode() === 200 ? (JSON.parse(slRes.getContentText()).data || []) : [];
     var acData = acRes.getResponseCode() === 200 ? (JSON.parse(acRes.getContentText()).data || []) : [];
@@ -55,6 +55,8 @@ function doPost(e) {
 
     var score = (dsItem && typeof dsItem.score === 'number') ? dsItem.score : null;
     var duration = mainSession ? fmtSecRu(mainSession.total_sleep_duration) : '';
+    var deep = mainSession && typeof mainSession.deep_sleep_duration === 'number' ? fmtSecRu(mainSession.deep_sleep_duration) || '0м' : '';
+    var rem = mainSession && typeof mainSession.rem_sleep_duration === 'number' ? fmtSecRu(mainSession.rem_sleep_duration) || '0м' : '';
     var deepRem = mainSession ? fmtSecRu((Number(mainSession.deep_sleep_duration) || 0) + (Number(mainSession.rem_sleep_duration) || 0)) : '';
     var hrvHr = '';
     if (mainSession) {
@@ -67,8 +69,8 @@ function doPost(e) {
     return jsonOut({
       ok: true,
       date: date,
-      sleep: { score: score, duration: duration, deepRem: deepRem, hrvHr: hrvHr },
-      activity: { steps: steps }
+      sleep: { score: score, duration: duration, deepRem: deepRem, deep: deep, rem: rem, hrvHr: hrvHr },
+      activity: { steps: steps, status: acRes.getResponseCode() !== 200 ? 'error' : steps === null ? 'pending' : 'ok' }
     });
   } catch (err) {
     return jsonOut({ ok: false, error: 'Ошибка запроса к Oura API' });

@@ -100,7 +100,7 @@ function stableHash(val) {
 function splitDayLog(log) {
   const day = {...(log || {})}, nutrition = {}, oura = {};
   ['protein','calories','nutritionSource','proteinEntered','caloriesEntered','proteinImported','caloriesImported','proteinPartial','caloriesPartial'].forEach(k => { if (k in day) nutrition[k] = day[k]; delete day[k]; });
-  ['steps','sleepTicks','sleepDuration','sleepDeepRem','sleepHrv'].forEach(k => { if (k in day) oura[k] = day[k]; delete day[k]; });
+  ['steps','stepsSource','sleepTicks','sleepDuration','sleepDeepRem','sleepDeep','sleepRem','sleepHrv'].forEach(k => { if (k in day) oura[k] = day[k]; delete day[k]; });
   return {day,nutrition,oura};
 }
 
@@ -834,12 +834,43 @@ async function readSheetTabs(id, token, wanted) {
   if (ranges.length!==selected.length) throw new Error('Получены не все листы');
   return Object.fromEntries(selected.map(([title],i)=>[title,ranges[i].values || []]));
 }
+// Planner source stays private in this browser; never write to the old planner.
+const PLANNER_SOURCE_KEY = 'natali_dashboard_planner_source_v1';
+function getPlannerSource() {
+  try { return localStorage.getItem(PLANNER_SOURCE_KEY) || ''; } catch(e) { return ''; }
+}
+function parsePlannerHabits(tabs) {
+  const habits = new Map(), marks = Object.create(null);
+  for (const [id,name,freq,active,raw] of (tabs['Привычки'] || []).slice(1)) {
+    let extra={}; try { extra=JSON.parse(raw || '{}') || {}; } catch(e) {}
+    const key=String(id || '').trim(), label=String(name || extra.name || '').trim();
+    if (!key || !label || ['__proto__','constructor','prototype'].includes(key)) continue;
+    if (String(active ?? extra.active ?? true).toUpperCase()==='FALSE') continue;
+    const target=Number(freq || extra.perWeek || 7);
+    habits.set(key,{id:key,name:label.slice(0,200),target:Number.isInteger(target)&&target>=1&&target<=7?target:7,created:sheetDate(extra.created),order:Number(extra.order)||habits.size+1});
+  }
+  for (const [date,raw] of (tabs['История привычек'] || []).slice(1)) {
+    const key=sheetDate(date); if (!key) continue;
+    let obj={}; try { obj=JSON.parse(raw || '{}'); } catch(e) { throw new Error('Некорректная история привычек'); }
+    if (!obj || typeof obj!=='object' || Array.isArray(obj)) throw new Error('Некорректная история привычек');
+    marks[key]=Object.fromEntries([...habits.keys()].map(id=>[id,Object.hasOwn(obj,id)&&obj[id]===true]));
+  }
+  return {habits:[...habits.values()].sort((a,b)=>a.order-b.order),marks};
+}
+async function syncPlannerHabits(id,token,uid) {
+  const tabs=await readSheetTabs(id,token,[['Привычки','E'],['История привычек','B']]);
+  if (!firebaseCtx.ownerVerified || firebaseCtx.user?.uid!==uid || getPlannerSource()!==id) return false;
+  window.plannerHabitSnapshot={...parsePlannerHabits(tabs),updatedAt:Date.now()};
+  bridge.renderAll();
+  return true;
+}
 let sheetsInFlight = false;
 async function syncGoogleSheets({silent=true,requestTokenIfMissing=false,nutritionOnly=false}={}) {
   if (!firebaseCtx.ownerVerified || sheetsInFlight) return false;
   const uid=firebaseCtx.user?.uid;
   const sources=parseSheetSources(getBaseConfig().googleSheets.spreadsheetId);
-  if (!sources.finance && !sources.nutrition) {
+  const plannerId=getPlannerSource();
+  if (!sources.finance && !sources.nutrition && !plannerId) {
     if (!silent) bridge.showToast('Укажи ссылки на таблицы в меню ☁️');
     return false;
   }
@@ -869,6 +900,17 @@ async function syncGoogleSheets({silent=true,requestTokenIfMissing=false,nutriti
       } catch(e) {
         if (e.status===401 || e.status===403) { inMemorySheetsToken=null; sessionStorage.removeItem(GSHEET_TOKEN_KEY); }
         notes.push((kind==='finance'?'Финансы':'Питание и вес')+': '+e.message);
+      }
+    }
+    if (plannerId) {
+      try {
+        if (await syncPlannerHabits(plannerId,token,uid)) { applied++; notes.push('Привычки: обновлены'); }
+      } catch(e) {
+        if (firebaseCtx.ownerVerified && firebaseCtx.user?.uid===uid) {
+          if (window.plannerHabitSnapshot) window.plannerHabitSnapshot.stale=true;
+          bridge.renderAll();
+          notes.push('Привычки: '+e.message);
+        }
       }
     }
     if (applied) syncStatus.lastSheetsAt=new Date();
@@ -935,6 +977,7 @@ async function syncOura({ dateKey, silent = true } = {}) {
       return false;
     }
 
+    syncStatus.ouraMessage = data.activity?.status === 'error' ? 'Шаги: ошибка Oura API' : typeof data.activity?.steps === 'number' ? 'Шаги получены из Oura' : 'Шаги: Oura пока не вернула запись за выбранный день';
     let changed = false;
     if (data.sleep && (data.sleep.score !== null || data.sleep.duration)) {
       if (targetDate === bridge.getActiveDateKey() && typeof window.applySleepSnapshot === 'function') {
@@ -942,6 +985,8 @@ async function syncOura({ dateKey, silent = true } = {}) {
           score: typeof data.sleep.score === 'number' ? data.sleep.score : undefined,
           duration: data.sleep.duration || undefined,
           deepRem: data.sleep.deepRem || undefined,
+          deep: data.sleep.deep || undefined,
+          rem: data.sleep.rem || undefined,
           hrvHr: data.sleep.hrvHr || undefined
         });
       } else {
@@ -951,6 +996,8 @@ async function syncOura({ dateKey, silent = true } = {}) {
         }
         if (data.sleep.duration) log.sleepDuration = data.sleep.duration;
         if (data.sleep.deepRem) log.sleepDeepRem = data.sleep.deepRem;
+        if (data.sleep.deep) log.sleepDeep = data.sleep.deep;
+        if (data.sleep.rem) log.sleepRem = data.sleep.rem;
         if (data.sleep.hrvHr) log.sleepHrv = data.sleep.hrvHr;
       }
       changed = true;
@@ -959,6 +1006,7 @@ async function syncOura({ dateKey, silent = true } = {}) {
     if (data.activity && typeof data.activity.steps === 'number' && data.activity.steps >= 0) {
       const log = bridge.getDayLog(targetDate);
       log.steps = Math.round(data.activity.steps);
+      log.stepsSource = 'Oura';
       changed = true;
     }
 
@@ -966,8 +1014,9 @@ async function syncOura({ dateKey, silent = true } = {}) {
       bridge.applyExternalState({}, { persistLocal: true, triggerCloud: true });
       syncStatus.lastOuraAt = new Date();
       updateSyncModalUI();
-      if (!silent) bridge.showToast('Данные Oura Ring обновлены ✓');
+      if (!silent) bridge.showToast(data.activity && typeof data.activity.steps === 'number' ? 'Oura: данные обновлены ✓' : 'Oura: сон обновлён, шаги пока не поступили');
     } else if (!silent) {
+      updateSyncModalUI();
       bridge.showToast('В Oura пока нет записей за ' + targetDate);
     }
     return changed;
@@ -1001,7 +1050,8 @@ const syncStatus = {
   lastCloudAt: null,
   lastSheetsAt: null,
   sheetsMessage: '',
-  lastOuraAt: null
+  lastOuraAt: null,
+  ouraMessage: ''
 };
 
 async function loadFirebaseSdk() {
@@ -1317,12 +1367,15 @@ function wipePrivateLocalCacheAndLock() {
   if (firebaseCtx.unsubPhotos) { firebaseCtx.unsubPhotos(); firebaseCtx.unsubPhotos = null; }
 
   firebaseCtx.ownerVerified = false;
+  window.plannerHabitSnapshot=null;
+  try { localStorage.removeItem(PLANNER_SOURCE_KEY); } catch(e) {}
   syncStatus.cloudConnected = false;
   syncStatus.userEmail = '';
   syncStatus.lastCloudAt = null;
   syncStatus.lastSheetsAt = null;
   syncStatus.sheetsMessage = '';
   syncStatus.lastOuraAt = null;
+  syncStatus.ouraMessage = '';
   inMemorySheetsToken = null;
   lastSectionHashes = {};
   syncedPhotoIds.clear();
@@ -1579,6 +1632,8 @@ function updateSyncModalUI() {
       </div>
       <input id="sheetIdInp" class="input" type="text" placeholder="Ссылка на таблицу финансов" value="${escAttr(sources.finance)}" />
       <input id="nutritionSheetInp" class="input" type="text" placeholder="Ссылка на таблицу Питание и тело" value="${escAttr(sources.nutrition)}" />
+      <input id="plannerSheetInp" class="input" type="text" placeholder="Ссылка на таблицу Natali Planner (привычки)" value="${escAttr(getPlannerSource())}" />
+      <div class="muted" style="font-size:10px;">Привычки — только чтение; ссылка хранится на этом устройстве.</div>
     </div>
 
     <div class="sub-box stack" style="gap:8px;">
@@ -1586,7 +1641,7 @@ function updateSyncModalUI() {
         <div>
           <strong style="font-size:13px;">3. Кольцо Oura Ring (Сон 180° + Шаги)</strong>
           <div class="muted" style="font-size:11px;">
-            Проверка по токену входа Firebase (без ключей в браузере) • Обновлено: ${fmtTime(syncStatus.lastOuraAt)}
+            Проверка по токену входа Firebase (без ключей в браузере) • Обновлено: ${fmtTime(syncStatus.lastOuraAt)}<br>${escAttr(syncStatus.ouraMessage)}
           </div>
         </div>
         <button class="btn-ghost" id="syncOuraNowBtn" type="button">💍 Обновить Oura</button>
@@ -1621,7 +1676,7 @@ function updateSyncModalUI() {
   const ouraBtn = document.getElementById('syncOuraNowBtn');
   if (ouraBtn) ouraBtn.onclick = () => { savePrivateCloudSettings(); syncOura({ silent: false }); };
 
-  ['sheetIdInp', 'nutritionSheetInp', 'ouraUrlInp'].forEach((id) => {
+  ['sheetIdInp', 'nutritionSheetInp', 'plannerSheetInp', 'ouraUrlInp'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.onchange = savePrivateCloudSettings;
   });
@@ -1649,6 +1704,17 @@ function savePrivateCloudSettings() {
     if ((st.spreadsheetId || '') !== nextSid) {
       st.spreadsheetId = nextSid;
       changed = true;
+    }
+  }
+  const plannerEl=document.getElementById('plannerSheetInp');
+  if (plannerEl) {
+    const id=extractSpreadsheetId(plannerEl.value);
+    if (id && !/^[\w-]{15,100}$/.test(id)) { bridge.showToast('Проверь ссылку Natali Planner'); return false; }
+    if (id!==getPlannerSource()) {
+      if (id) localStorage.setItem(PLANNER_SOURCE_KEY,id);
+      else localStorage.removeItem(PLANNER_SOURCE_KEY);
+      window.plannerHabitSnapshot=null;
+      bridge.renderAll();
     }
   }
   if (ouraEl) {
@@ -1739,6 +1805,8 @@ function bootstrap() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && firebaseCtx.ownerVerified) {
       executeTransactionalCloudPush();
+      const token=getSavedGoogleToken(), id=getPlannerSource();
+      if (token && id && !sheetsInFlight) syncPlannerHabits(id,token,firebaseCtx.user?.uid).catch(()=>{ if(window.plannerHabitSnapshot) { window.plannerHabitSnapshot.stale=true; bridge.renderAll(); } });
     }
   });
 

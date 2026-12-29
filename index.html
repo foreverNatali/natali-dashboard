@@ -385,7 +385,7 @@
     /* Sleep metrics */
     .sleep-metrics-row {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 6px;
       margin-bottom: 10px;
     }
@@ -1084,9 +1084,10 @@
             </div>
           </div>
           <div id="eqGrid" class="eq-grid" title="Кликни по столбцу, чтобы изменить энергию"></div>
+          <div id="plannerWeek" class="stack" style="gap:5px;max-height:210px;overflow:auto;margin:8px 0;"></div>
           <div class="between" style="margin-bottom:8px;">
             <button id="taskFilterBtn" class="btn-ghost" onclick="toggleTaskFilter()" style="padding:3px 9px; font-size:11px;">Только не сделанные</button>
-            <span class="muted" style="font-size:10.5px;">Привычки недели и дня</span>
+            <span class="muted" style="font-size:10.5px;">Локальные задачи дня</span>
           </div>
           <div id="dailyTasksList" class="stack" style="gap:6px; flex:1; margin-bottom:10px; max-height:178px; overflow-y:auto; padding-right:2px;"></div>
           <div class="row">
@@ -1888,6 +1889,8 @@
         }
         if (typeof data.duration === 'string' && data.duration.trim()) log.sleepDuration = data.duration.trim();
         if (typeof data.deepRem === 'string' && data.deepRem.trim()) log.sleepDeepRem = data.deepRem.trim();
+        if (typeof data.deep === 'string' && data.deep.trim()) log.sleepDeep = data.deep.trim();
+        if (typeof data.rem === 'string' && data.rem.trim()) log.sleepRem = data.rem.trim();
         if (typeof data.hrvHr === 'string' && data.hrvHr.trim()) log.sleepHrv = data.hrvHr.trim();
         save();
         renderSleep();
@@ -1934,7 +1937,8 @@
         const log = getDayLog(activeDateKey);
         const items = [
           { key: 'sleepDuration', label: 'Длительность',   col: 'var(--cyan)' },
-          { key: 'sleepDeepRem',  label: 'Глубокий + REM', col: 'var(--violet)' },
+          { key: 'sleepDeep', label: 'Глубокий сон', col: 'var(--violet)' },
+          { key: 'sleepRem', label: 'Быстрый сон (REM)', col: 'var(--cyan)' },
           { key: 'sleepHrv',      label: 'HRV / пульс',    col: 'var(--emerald)' }
         ];
         row.innerHTML = items.map(function (it) {
@@ -2334,6 +2338,7 @@
         // Steps progress bar (goal: 10 000)
         const STEPS_GOAL = 10000;
         const steps = Math.max(0, Math.round(Number(log.steps) || 0));
+        const hasSteps = !!log.stepsSource || steps > 0;
         const sDone = steps >= STEPS_GOAL;
         const sPct = Math.min(100, Math.round((steps / STEPS_GOAL) * 100));
         const sBox = document.getElementById('stepsBox');
@@ -2343,20 +2348,20 @@
         const sPctEl = document.getElementById('stepsPct');
         if (sBox) sBox.classList.toggle('done', sDone);
         if (sVal) {
-          sVal.textContent = fmt(steps) + ' / ' + fmt(STEPS_GOAL);
-          sVal.style.color = sDone ? '#10b981' : '#ef4444';
+          sVal.textContent = (hasSteps ? fmt(steps) : '—') + ' / ' + fmt(STEPS_GOAL);
+          sVal.style.color = !hasSteps ? 'var(--muted)' : sDone ? '#10b981' : '#ef4444';
         }
         if (sFill) {
           sFill.style.width = (steps > 0 ? Math.max(3, sPct) : 0) + '%';
           sFill.classList.toggle('done', sDone);
         }
         if (sSub) {
-          sSub.textContent = sDone
+          sSub.textContent = !hasSteps ? 'Нет данных за этот день' : (log.stepsSource ? log.stepsSource + ' · ' : '') + (sDone
             ? 'Цель выполнена! +' + fmt(steps - STEPS_GOAL) + ' сверх'
-            : 'Осталось ' + fmt(STEPS_GOAL - steps) + ' шагов';
+            : 'Осталось ' + fmt(STEPS_GOAL - steps) + ' шагов');
         }
         if (sPctEl) {
-          sPctEl.textContent = sPct + '%';
+          sPctEl.textContent = hasSteps ? sPct + '%' : '—';
           sPctEl.style.color = sDone ? '#10b981' : 'var(--muted)';
         }
 
@@ -2397,6 +2402,7 @@
         }
 
         // Habits
+        renderPlannerWeek();
         const undoneCount = log.habits.filter(function (t) { return !t.done; }).length;
         const ub = document.getElementById('undoneBadge');
         if (ub) {
@@ -2423,6 +2429,34 @@
         const ri = document.getElementById('reflectionInp');
         if (ri) ri.value = log.insight || '';
       } catch (err) { console.error('renderHealthAndDay:', err); }
+    }
+
+    function renderPlannerWeek() {
+      const el=document.getElementById('plannerWeek');
+      if (!el) return;
+      const snap=window.plannerHabitSnapshot;
+      if (!snap) {
+        el.innerHTML='<span class="muted" style="font-size:11px;">Привычки Natali Planner: подключи таблицу в ☁️</span>';
+        return;
+      }
+      const start=parseDateKey(activeDateKey);
+      start.setDate(start.getDate()-((start.getDay()+6)%7));
+      const dates=Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);return toDateKey(d);});
+      const today=getTodayKey();
+      const names=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+      const layout='display:grid;grid-template-columns:minmax(0,1fr) repeat(7,22px) 36px;gap:3px;align-items:center;';
+      const visible=snap.habits.filter(h=>!h.created||h.created<=dates[6]);
+      let html='<div class="between wrap"><strong style="font-size:11px;">Natali Planner · неделя '+dates[0].slice(8)+'.'+dates[0].slice(5,7)+'–'+dates[6].slice(8)+'.'+dates[6].slice(5,7)+'</strong><span class="muted" style="font-size:10px;">'+(snap.stale?'Последние данные':'Только чтение')+'</span></div>';
+      html+='<div style="'+layout+'font-size:10px;text-align:center;"><span></span>'+names.map(n=>'<span>'+n+'</span>').join('')+'<span>Цель</span></div>';
+      for(const h of visible) {
+        const done=dates.filter(d=>snap.marks[d]?.[h.id]===true).length;
+        html+='<div style="'+layout+'font-size:11px;"><span style="overflow-wrap:anywhere;">'+esc(h.name)+'</span>'+dates.map(d=>{
+          const yes=snap.marks[d]?.[h.id]===true, applicable=d<=today&&(!h.created||d>=h.created);
+          return '<span title="'+d+'" style="border-radius:5px;text-align:center;padding:3px 0;background:'+(yes?'var(--emerald)':'var(--sub)')+';color:'+(yes?'white':'var(--muted)')+';">'+(yes?'✓':applicable?'·':'—')+'</span>';
+        }).join('')+'<span style="text-align:right;color:'+(done>=h.target?'var(--emerald)':'var(--muted)')+';">'+done+'/'+h.target+'</span></div>';
+      }
+      if (!visible.length) html+='<span class="muted" style="font-size:11px;">Нет активных привычек за эту неделю</span>';
+      el.innerHTML=html+'<a href="https://natali-life-planner.web.app/#habits" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--violet);">Отметить в Natali Planner ↗</a>';
     }
 
     function setDayWater(i) {
@@ -2490,6 +2524,7 @@
       const inp = document.getElementById('quickStepsInp');
       const val = Math.round(parseNumInput(inp ? inp.value : 0));
       getDayLog(activeDateKey).steps = Math.max(0, Math.min(100000, val));
+      getDayLog(activeDateKey).stepsSource = 'Вручную';
       closeModal('stepsModal');
       save(); renderHealthAndDay();
       showToast('Шаги обновлены');
@@ -3341,6 +3376,6 @@
     }
   </script>
   <script src="config.js"></script>
-  <script type="module" src="sync.js?v=ledger-4"></script>
+  <script type="module" src="sync.js?v=sleep-habits-1"></script>
 </body>
 </html>
